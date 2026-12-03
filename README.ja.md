@@ -2,11 +2,35 @@
 
 # EchoLoom
 
-メッセージング環境での無人常駐を前提に設計された、セルフホスト型・イベント駆動の LLM エージェントランタイム。
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
+![License 0BSD](https://img.shields.io/badge/license-0BSD-lightgrey)
+![Storage SQLite](https://img.shields.io/badge/storage-local%20SQLite-informational)
+
+**階層化 SQLite 長期記憶と Google ADK（Gemini / OpenAI）を備えたセルフホスト型チャット AI エージェントランタイム。Windows 版 WeChat PC 4.x（`4.1.10.27` / `4.2.1.11`）で実機検証済みです。**
 
 LLM API をチャット Webhook につなぐだけなら数十行で書けますが、個人チャットやグループ会話で数週間運用し続けると、通信断による二重送信、応答生成中の追加入力に対する時代遅れの返信、ニックネーム変更によるなりすまし、記憶の肥大化や API コストの暴走といった実務上の問題が必ず出てきます。EchoLoom はこれらの運用課題をランタイム側で処理するために作られています。
 
+現時点で**実環境での E2E 動作を検証済みなのは Windows 版 WeChat PC 4.x のみ**です（外部 Hook アダプタ経由で連携します。本リポジトリは上流 Hook ソースや WeChat バイナリを同梱せず、最小パッチとローカルビルド手順のみを提供します。詳細は [`hooks/`](hooks/wechat-4.2.1.11/README.md) を参照してください）。Webhook・Telegram・Feishu / Lark・Discord 向けのコネクタも `ChannelConnector` 抽象の背後に実装済みでユニットテストは通過していますが、実アカウントでの実機検証は未実施です。
+
 会話ログ・メディア・記憶・監査履歴・認証情報はすべてローカルの SQLite と git 管理外の `.local/` ボールトに保存されます。
+
+---
+
+## アーキテクチャ概要
+
+```mermaid
+flowchart LR
+    WX["WeChat PC 4.x Hook / Connector"] -->|イベント| ING["Ingress :8080"]
+    ING -->|BEGIN IMMEDIATE| INBOX[("SQLite WAL Inbox")]
+    INBOX --> WRK["Worker: コンテキスト構築 + 階層化記憶"]
+    WRK --> ADK["Google ADK (Gemini / OpenAI) + ツール"]
+    ADK --> OUT["冪等送信 + 台帳"]
+    OUT --> WX
+    WRK <--> WB["ローカルワークベンチ :8767"]
+```
+
+- **読み書き分離の 2 プロセス構成**: `Ingress` は LLM SDK を一切インポートせず `:8080` の受信に専念し、`Worker` がトランザクションでバッチを取得するため、Worker 再起動時にも受信を取りこぼしません。
+- **マルチモーダルとツール制御**: 画像認識・画像生成・画像/ファイル送信・音声文字起こし・PDF/ワークスペース参照に対応し、利用可能なツールは実行時に制御できます。
 
 ---
 
@@ -48,17 +72,17 @@ LLM API をチャット Webhook につなぐだけなら数十行で書けます
 
 ---
 
-## アーキテクチャとチャネル分離
+## チャネル対応状況と分離設計
 
-コアランタイムは特定のチャット SDK に依存しません。各プラットフォームは [`ChannelConnector`](src/echoloom/connectors/base.py) プロトコル背後に配置され、6 層の一方向依存ルールは [`tests/test_architecture_boundaries.py`](tests/test_architecture_boundaries.py) の AST テストで検証されます。
+コアランタイムは特定のチャット SDK に依存しません。各プラットフォームは [`ChannelConnector`](src/echoloom/connectors/base.py) プロトコル背後に配置され、階層間の一方向依存ルールは [`tests/test_architecture_boundaries.py`](tests/test_architecture_boundaries.py) の AST テストで検証されます。
 
-| チャネル | Factory | 主な機能 |
-|---|---|---|
-| Webhook | `echoloom.connectors.webhook:WebhookConnector` | HTTP JSON 受信、Bearer / HMAC-SHA256 検証、SSRF 対策、送信プッシュ |
-| Telegram | `echoloom.connectors.telegram:TelegramConnector` | Secret-Token 検証、テキスト/画像/音声/返信パース、Bot API 送信 |
-| Feishu / Lark | `echoloom.connectors.feishu:FeishuConnector` | Event v2、Challenge・署名検証、テナント Token キャッシュ、メディア送受信 |
-| Discord | `echoloom.connectors.discord:DiscordConnector` | 添付ファイル・返信パース、Bot REST 送信 |
-| WeChat Hook（任意） | `echoloom.connectors.wechat_hook:WeChatHookConnector` | 明示的に有効化したときのみ読み込まれる Windows デスクトップ向けアダプタ |
+| チャネル | Factory | 状態 | 主な機能 |
+|---|---|---|---|
+| WeChat PC 4.x Hook | `echoloom.connectors.wechat_hook:WeChatHookConnector` | **実機検証済み**（`4.1.10.27`, `4.2.1.11`） | グループ/DM テキスト、メンション、引用、画像・ファイル送受信、原画 CDN 取得、音声、Bilibili カード/拍一拍拡張。ビルド手順は [`hooks/wechat-4.2.1.11`](hooks/wechat-4.2.1.11/README.md)・[`hooks/wechat-4.1.10.27`](hooks/wechat-4.1.10.27/README.md) を参照。 |
+| Webhook | `echoloom.connectors.webhook:WebhookConnector` | 実装済み（単体テストのみ） | HTTP JSON 受信、Bearer / HMAC-SHA256 検証、SSRF 対策、送信プッシュ |
+| Telegram | `echoloom.connectors.telegram:TelegramConnector` | 実装済み（単体テストのみ） | Secret-Token 検証、テキスト/画像/音声/返信パース、Bot API 送信 |
+| Feishu / Lark | `echoloom.connectors.feishu:FeishuConnector` | 実装済み（単体テストのみ） | Event v2、Challenge・署名検証、テナント Token キャッシュ、メディア送受信 |
+| Discord | `echoloom.connectors.discord:DiscordConnector` | 実装済み（単体テストのみ） | 添付ファイル・返信パース、Bot REST 送信 |
 
 ---
 
@@ -79,7 +103,7 @@ export GOOGLE_API_KEY="your-key"    # または OPENAI_API_KEY
 # 4. ランタイムを起動（ローカル HTTP Ingress + Worker）
 echoloom serve
 
-# 5. 別ターミナルからテストイベントを送信
+# 5. 別ターミナルからローカルテストイベントを送信
 echoloom send --text "Hello EchoLoom"
 ```
 
@@ -92,12 +116,15 @@ echoloom dashboard              # ローカル Trace・記憶ワークベンチ�
 echoloom vault audit            # .local/ の隔離状態と git 未追跡シークレットを監査
 ```
 
-応答・記憶整理・メディア解析・事前判定用の各モデルは、コード変更なしで `.local/models.toml` または環境変数から差し替え可能です。
+Windows 版 WeChat PC 4.x との接続手順は [WeChat 4.2.1.11 ガイド](hooks/wechat-4.2.1.11/README.md) または [WeChat 4.1.10.27 ガイド](hooks/wechat-4.1.10.27/README.md) を参照してください。応答・記憶整理・メディア解析・事前判定用の各モデルは、コード変更なしで `.local/models.toml` または環境変数から差し替え可能です。
 
 ---
 
 ## ドキュメント
 
+- [WeChat PC 4.2.1.11 Hook ガイド](hooks/wechat-4.2.1.11/README.md)
+- [WeChat PC 4.1.10.27 Hook ガイド](hooks/wechat-4.1.10.27/README.md)
+- [現在の 5 層アーキテクチャ](docs/architecture/current-architecture.md)
 - [コネクタとマルチソース Ingress](docs/connectors-and-sources.md)
 - [モデルロール & プロファイル設定](docs/agent-profile-config.md)
 - [判定モデル設定](docs/jev-strategy.md)

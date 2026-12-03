@@ -2,11 +2,35 @@
 
 # EchoLoom
 
-面向真实聊天渠道的本地无人值守、事件驱动 Agent 运行时。
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
+![License 0BSD](https://img.shields.io/badge/license-0BSD-lightgrey)
+![Storage SQLite](https://img.shields.io/badge/storage-local%20SQLite-informational)
 
-把大模型 API 接到聊天 Webhook 只需要几十行代码；但要让一个 Agent 在私聊和群聊里连续运行几周——不在网络抖动后发重、不在对方补话后发出过时草稿、不被群里改昵称套话带偏、不让长期记忆越攒越乱、也不在半夜把 API 额度跑穿——真正麻烦的是这些工程细节。EchoLoom 就是围绕这些问题写出来的一套运行时。
+**面向真实聊天场景的本地自托管 AI Agent 运行时，内置分层 SQLite 长期记忆与 Google ADK（Gemini / OpenAI）编排，已在 Windows 微信桌面端 4.x（`4.1.10.27` / `4.2.1.11`）完成实机验证。**
+
+把大模型 API 接到聊天 Webhook 只需要几十行代码；但要让一个微信机器人或群聊 Agent 在私聊和群聊里连续运行几周——不在网络抖动后发重、不在对方补话后发出过时草稿、不被群里改昵称套话带偏、不让长期记忆越攒越乱、也不在半夜把 API 额度跑穿——真正麻烦的是这些工程细节。EchoLoom 就是围绕这些问题写出来的一套运行时。
+
+截至目前，**唯一完成真机端到端验证的渠道是 Windows 微信桌面端 4.x**（通过外部 Hook 适配接入；本仓库不内置也不分发上游 Hook 源码或微信安装包，仅提供最小补丁与本地构建脚本，详见 [`hooks/`](hooks/wechat-4.2.1.11/README.md)）。代码库中也基于 `ChannelConnector` 抽象预留并实现了 Webhook、Telegram、飞书 / Lark 与 Discord 连接器（均已通过单元测试，但尚未在真实线上账号中实测验证）。
 
 所有对话记录、媒体文件、长期记忆、审计日志与本地密钥都落在磁盘上的 SQLite 和已加入 `.gitignore` 的 `.local/` 目录里，不依赖托管云端存储。
+
+---
+
+## 系统架构概览
+
+```mermaid
+flowchart LR
+    WX["微信 PC 4.x Hook / Connector"] -->|事件回调| ING["Ingress :8080"]
+    ING -->|BEGIN IMMEDIATE| INBOX[("SQLite WAL 收件箱")]
+    INBOX --> WRK["Worker：上下文组装 + 分层记忆"]
+    WRK --> ADK["Google ADK (Gemini / OpenAI) + 工具集"]
+    ADK --> OUT["幂等出站投递 + 账本"]
+    OUT --> WX
+    WRK <--> WB["本地工作台 :8767"]
+```
+
+- **读写分离双进程**：`Ingress` 独占 `:8080` 接收入站回调且零 LLM SDK 依赖，独立 `Worker` 进程通过事务认领消息，热重启 Worker 不丢消息。
+- **多模态与受控工具**：支持读图、生图、出站发图与发文件、语音转写及工作目录 / PDF 只读检索，全部工具受运行时开关与白名单约束。
 
 ---
 
@@ -48,17 +72,17 @@ EchoLoom 没有把所有聊天记录塞进单一向量库，而是按“怎么�
 
 ---
 
-## 架构与多渠道解耦
+## 渠道支持与解耦状态
 
-核心运行层不依赖任何聊天平台 SDK。所有渠道均实现在 [`ChannelConnector`](src/echoloom/connectors/base.py) 协议之后，整个代码库的 6 层单向依赖由 [`tests/test_architecture_boundaries.py`](tests/test_architecture_boundaries.py) 中的 AST 边界测试强制校验。
+核心运行层不依赖任何聊天平台 SDK。所有渠道均实现在 [`ChannelConnector`](src/echoloom/connectors/base.py) 协议之后，整个代码库的分层单向依赖由 [`tests/test_architecture_boundaries.py`](tests/test_architecture_boundaries.py) 中的 AST 边界测试强制校验。
 
-| 渠道 | Factory | 能力说明 |
-|---|---|---|
-| Webhook | `echoloom.connectors.webhook:WebhookConnector` | 通用 HTTP JSON 入站、Bearer / HMAC-SHA256 验签、SSRF 防护、主动推送 |
-| Telegram | `echoloom.connectors.telegram:TelegramConnector` | Secret-Token 验签、文本/图片/语音/引用解析、Bot API 发送 |
-| 飞书 / Lark | `echoloom.connectors.feishu:FeishuConnector` | Event 2.0、Challenge 与签名校验、租户 Token 缓存与媒体收发 |
-| Discord | `echoloom.connectors.discord:DiscordConnector` | 附件与引用消息解析、Bot REST 发送 |
-| 微信 Hook（可选） | `echoloom.connectors.wechat_hook:WeChatHookConnector` | Windows 桌面微信适配层，仅在显式启用时加载 |
+| 渠道 | Factory | 当前状态 | 能力说明 |
+|---|---|---|---|
+| 微信 PC 4.x Hook | `echoloom.connectors.wechat_hook:WeChatHookConnector` | **已实机验证**（`4.1.10.27`、`4.2.1.11`） | 群聊/私聊文本、真实 @ 提及、引用、图片与文件收发、原生原图 CDN 下载、语音转写、B 站长卡片 / 拍一拍扩展。构建指南见 [`hooks/wechat-4.2.1.11`](hooks/wechat-4.2.1.11/README.md) 与 [`hooks/wechat-4.1.10.27`](hooks/wechat-4.1.10.27/README.md)。 |
+| Webhook | `echoloom.connectors.webhook:WebhookConnector` | 接口已实现（仅单测，未实测） | 通用 HTTP JSON 入站、Bearer / HMAC-SHA256 验签、SSRF 防护、主动推送 |
+| Telegram | `echoloom.connectors.telegram:TelegramConnector` | 接口已实现（仅单测，未实测） | Secret-Token 验签、文本/图片/语音/引用解析、Bot API 发送 |
+| 飞书 / Lark | `echoloom.connectors.feishu:FeishuConnector` | 接口已实现（仅单测，未实测） | Event 2.0、Challenge 与签名校验、租户 Token 缓存与媒体收发 |
+| Discord | `echoloom.connectors.discord:DiscordConnector` | 接口已实现（仅单测，未实测） | 附件与引用消息解析、Bot REST 发送 |
 
 ---
 
@@ -76,10 +100,10 @@ echoloom init
 # 3. 配置模型密钥（Windows 下也可使用 `echoloom credentials store`）
 export GOOGLE_API_KEY="your-key"    # 或使用 OPENAI_API_KEY
 
-# 4. 启动运行时（本机 HTTP Ingress + Worker）
+# 4. 启动本地运行时（本机 HTTP Ingress + Worker）
 echoloom serve
 
-# 5. 在另一终端发送一条测试事件
+# 5. 在另一终端发送一条本地测试事件
 echoloom send --text "你好 EchoLoom"
 ```
 
@@ -92,12 +116,15 @@ echoloom dashboard              # 启动本地 Trace 与记忆管理工作台
 echoloom vault audit            # 检查 .local/ 隔离状态，确保密钥未进入 git 追踪
 ```
 
-对话模型、记忆整理模型、多模态理解模型及可选决策模型均可在 `.local/models.toml` 或环境变量中直接替换，无需改代码。
+如需接入 Windows 微信桌面端 4.x，请按 [WeChat 4.2.1.11 Hook 构建指南](hooks/wechat-4.2.1.11/README.md) 或 [WeChat 4.1.10.27 Hook 构建指南](hooks/wechat-4.1.10.27/README.md) 本地拉取补丁并编译，再使用 `scripts/start-services.ps1` 启动。对话模型、记忆整理模型、多模态理解模型及可选决策模型均可在 `.local/models.toml` 或环境变量中直接替换，无需改代码。
 
 ---
 
 ## 更多文档
 
+- [WeChat PC 4.2.1.11 Hook 构建与接入指南](hooks/wechat-4.2.1.11/README.md)
+- [WeChat PC 4.1.10.27 Hook 构建与接入指南](hooks/wechat-4.1.10.27/README.md)
+- [当前五层分层架构图](docs/architecture/current-architecture.md)
 - [多源连接器与 HTTP 入站](docs/connectors-and-sources.md)
 - [模型角色与 Profile 配置](docs/agent-profile-config.md)
 - [决策模型配置](docs/jev-strategy.md)
