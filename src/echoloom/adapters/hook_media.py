@@ -29,21 +29,31 @@ _WECHAT_HTTP_FALLBACK_HOSTS = frozenset({"vweixinf.tc.qq.com", "wxapp.tc.qq.com"
 
 
 def wechat_storage_root_from_status(status: dict, account_id: str) -> Path | None:
-    """Use the logged-in account's verified contact database to locate its storage root."""
-    path = status.get("SqliteContactDbPath")
-    if status.get("IsLogin") != 1 or not isinstance(path, str) or not account_id:
+    """Use the logged-in account's verified SQLite database path to locate its storage root."""
+    if status.get("IsLogin") != 1 or not account_id:
         return None
-    candidate = Path(path)
-    if (not candidate.is_absolute() or candidate.name.casefold() != "contact.db"
+    for field, require_contact_name in (("SqliteContactDbPath", True), ("SqliteLastDbPath", False)):
+        path = status.get(field)
+        if not isinstance(path, str) or not path:
+            continue
+        candidate = Path(path)
+        if not candidate.is_absolute() or not candidate.name.casefold().endswith(".db"):
+            continue
+        if require_contact_name and (
+            candidate.name.casefold() != "contact.db"
             or candidate.parent.name.casefold() != "contact"
-            or candidate.parent.parent.name.casefold() != "db_storage"):
-        return None
-    account_dir = candidate.parent.parent.parent
-    if not (account_dir.name.casefold() == account_id.casefold()
-            or account_dir.name.casefold().startswith(account_id.casefold() + "_")):
-        return None
-    root = account_dir.parent
-    return root if root.is_dir() else None
+        ):
+            continue
+        if candidate.parent.parent.name.casefold() != "db_storage":
+            continue
+        account_dir = candidate.parent.parent.parent
+        if not (account_dir.name.casefold() == account_id.casefold()
+                or account_dir.name.casefold().startswith(account_id.casefold() + "_")):
+            continue
+        root = account_dir.parent
+        if root.is_dir():
+            return root
+    return None
 
 
 

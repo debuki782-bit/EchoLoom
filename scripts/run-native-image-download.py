@@ -23,12 +23,22 @@ from PIL import Image
 
 from echoloom.native_image_download import MAX_BYTES, MD5
 
-DLL_SHA = "f487e4f56930456a25fb0d7b058c77e2dcd364e268d49bdfff4dc0e3be26ba36"
+SUPPORTED_DLLS = {
+    "e1d01a986b4f23288847b684e9fceb3e1bda873231ae856bb365db5d0bd02bd5": {
+        "cdn_callback_slot7_rva": 0x3731930,
+        "adapter_dll": ROOT / ".runtime/native-image-download/wx_image_download_42111.dll",
+    },
+    "f487e4f56930456a25fb0d7b058c77e2dcd364e268d49bdfff4dc0e3be26ba36": {
+        "cdn_callback_slot7_rva": 0x21B32E0,
+        "adapter_dll": ROOT / ".runtime/native-image-download/wx_image_download_411027.dll",
+    },
+}
+DLL_SHA = "e1d01a986b4f23288847b684e9fceb3e1bda873231ae856bb365db5d0bd02bd5"
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 class NativeAdapter:
-    def __init__(self, pid: int, adapter: Path):
+    def __init__(self, pid: int, adapter: Path, cdn_callback_slot7_rva: int = 0x3731930):
         import frida
         self.session = frida.attach(pid)
         self.detached = threading.Event()
@@ -59,7 +69,7 @@ class NativeAdapter:
         }
         // Observed ICdnCallback C2C download result, vtable slot 7. Observe and
         // forward it; never replace the callback or interpret submission as completion.
-        Interceptor.attach(wx.base.add(0x21b32e0), {
+        Interceptor.attach(wx.base.add(CDN_CALLBACK_SLOT7_RVA), {
             onEnter(args) {
                 try {
                     const key = nativeString(args[1]);
@@ -116,7 +126,7 @@ class NativeAdapter:
                     : {completed: false};
             }
         };
-        '''.replace("ADAPTER", json.dumps(str(adapter.resolve())))
+        '''.replace("ADAPTER", json.dumps(str(adapter.resolve()))).replace("CDN_CALLBACK_SLOT7_RVA", hex(cdn_callback_slot7_rva))
         self.script = self.session.create_script(script)
         self.script.load()
         self.api = self.script.exports_sync
@@ -427,12 +437,22 @@ class DownloadService:
 
 
 def current_account(account_id):
+    def _path_matches(raw_path):
+        norm = str(raw_path or "").replace("\\", "/")
+        return any(part == account_id or part.startswith(account_id + "_") for part in norm.split("/"))
+
     try:
         with httpx.Client(timeout=2, trust_env=False) as client:
             status = client.get("http://127.0.0.1:30001/QueryDB/status").json()
-            path = str(status.get("SqliteContactDbPath", "")).replace("\\", "/")
-            return (status.get("IsLogin") == 1 and any(
-                part == account_id or part.startswith(account_id + "_") for part in path.split("/")))
+            if status.get("IsLogin") != 1:
+                return False
+            if _path_matches(status.get("SqliteContactDbPath")) or _path_matches(status.get("SqliteLastDbPath")):
+                return True
+            profile = client.post("http://127.0.0.1:30001/GetSelfProfile", json={}).json()
+            if not isinstance(profile, dict):
+                return False
+            live_id = str(profile.get("wxid") or profile.get("profile_account_id") or "").strip()
+            return live_id == account_id
     except (httpx.HTTPError, ValueError, AttributeError):
         return False
 
@@ -442,14 +462,17 @@ def main():
     parser.add_argument("--pid", type=int, required=True)
     parser.add_argument("--account", required=True)
     parser.add_argument("--wechat-dll", type=Path, required=True)
-    parser.add_argument("--adapter-dll", type=Path, default=ROOT / ".runtime/native-image-download/wx_image_download_411027.dll")
+    parser.add_argument("--adapter-dll", type=Path, default=None)
     parser.add_argument("--port", type=int, default=30002)
     args = parser.parse_args()
-    if hashlib.sha256(args.wechat_dll.read_bytes()).hexdigest() != DLL_SHA:
+    dll_sha = hashlib.sha256(args.wechat_dll.read_bytes()).hexdigest()
+    dll_cfg = SUPPORTED_DLLS.get(dll_sha)
+    if dll_cfg is None:
         parser.error("unsupported Weixin.dll fingerprint")
+    adapter_dll = args.adapter_dll or dll_cfg["adapter_dll"]
     if not current_account(args.account):
         parser.error("the requested account is not currently logged in")
-    adapter = NativeAdapter(args.pid, args.adapter_dll)
+    adapter = NativeAdapter(args.pid, adapter_dll, cdn_callback_slot7_rva=dll_cfg["cdn_callback_slot7_rva"])
     service = DownloadService(
         ROOT / "data/native-image-downloads",
         adapter,

@@ -1,6 +1,7 @@
 .venv/
 .venv-openai/
 .runtime/
+.runtime-staging/
 .tmp/
 .prompt-revisions/
 __pycache__/

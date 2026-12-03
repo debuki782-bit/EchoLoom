@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / ".runtime/native-image-download-deps"))
 
 import httpx
 
-from echoloom.adapters.hook_event_extension import DLL_SHA, PROBE, event_envelope
+from echoloom.adapters.hook_event_extension import SUPPORTED_PROBES, event_envelope
 
 
 def main():
@@ -29,7 +29,8 @@ def main():
     parser.add_argument("--wechat-dll", required=True, type=Path)
     parser.add_argument("--observe-only", action="store_true")
     args = parser.parse_args()
-    if hashlib.sha256(args.wechat_dll.read_bytes()).hexdigest() != DLL_SHA:
+    probe = SUPPORTED_PROBES.get(hashlib.sha256(args.wechat_dll.read_bytes()).hexdigest())
+    if probe is None:
         parser.error("unsupported Weixin.dll fingerprint")
 
     import frida
@@ -146,7 +147,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 30003), Handler)
     session = frida.attach(args.pid)
     session.on("detached", lambda *_: stopped.set())
-    script = session.create_script(PROBE)
+    script = session.create_script(probe)
     script.on("message", message_received)
     worker = None
     serving = False

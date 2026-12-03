@@ -51,11 +51,15 @@ class HookContactResolver:
                 data = response.json()
         except (httpx.HTTPError, ValueError, TypeError):
             return None
-        if (not isinstance(data, dict) or data.get("status") != 0
+        if (not isinstance(data, dict)
                 or data.get("contact_found") is not True
-                or data.get("UserName") != user_id):
+                or ("status" in data and data.get("status") != 0)):
             return None
-        nickname = _optional_label(data.get("NickName"))
+        matched_user = data.get("UserName") if "UserName" in data else data.get("username")
+        if matched_user != user_id:
+            return None
+        raw_nick = data.get("NickName") if data.get("NickName") is not None else data.get("nick_name")
+        nickname = _optional_label(raw_nick)
         return ContactIdentity(
             display_name=nickname or user_id, user_name=user_id,
             nickname=nickname,

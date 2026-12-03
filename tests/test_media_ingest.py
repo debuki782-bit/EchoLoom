@@ -449,3 +449,17 @@ def test_fast_ingest_skips_cross_chat_scan_but_keeps_local_native_and_remote_pat
             ingestor.gateway.fetch_original_image(remote_event, [], out_path, False)
     finally:
         store.close()
+
+
+def test_wechat_storage_root_from_status_falls_back_to_last_db_path(tmp_path: Path) -> None:
+    root = tmp_path / "xwechat_files"
+    last_db = root / "wxid_bot_1234" / "db_storage" / "message" / "message_fts.db"
+    last_db.parent.mkdir(parents=True)
+    status = {
+        "IsLogin": 1,
+        "SqliteContactDbPath": "",
+        "SqliteLastDbPath": str(last_db),
+    }
+    assert wechat_storage_root_from_status(status, "wxid_bot") == root
+    assert wechat_storage_root_from_status(status, "other_bot") is None
+    assert wechat_storage_root_from_status({**status, "IsLogin": 0}, "wxid_bot") is None

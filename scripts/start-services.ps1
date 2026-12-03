@@ -31,7 +31,6 @@ try {
     $transcriptStarted = $true
 } catch {}
 Write-Host ("[{0}] 开始执行服务启动与健康检查（日志：{1}）" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $logPath)
-$hookPluginScript = Join-Path $PSScriptRoot 'hooks\wechat-4.1.10.27.ps1'
 
 if (-not $python -or -not (Test-Path -LiteralPath $python -PathType Leaf)) {
     throw "未找到可用的 Python 解释器（请创建 .venv 或设置 ECHOLOOM_PYTHON）。"
@@ -58,8 +57,13 @@ $hookCfg = if ($runtimeMeta -and $runtimeMeta.wechat_hook) { $runtimeMeta.wechat
     hook_url = 'http://127.0.0.1:30001'
     native_download_url = 'http://127.0.0.1:30002'
     event_extension_url = 'http://127.0.0.1:30003'
-    native_download_dll = '.runtime/native-image-download/wx_image_download_411027.dll'
+    native_download_dll = '.runtime/native-image-download/wx_image_download_42111.dll'
 } }
+$hookVersion = if ($hookCfg.weixin_version) { [string]$hookCfg.weixin_version } else { '4.2.1.11' }
+$hookPluginScript = Join-Path $PSScriptRoot ("hooks\wechat-{0}.ps1" -f $hookVersion)
+if (-not (Test-Path -LiteralPath $hookPluginScript -PathType Leaf)) {
+    $hookPluginScript = Join-Path $PSScriptRoot 'hooks\wechat-4.2.1.11.ps1'
+}
 $hookBaseUrl = if ($env:WECHAT_HOOK_URL) { $env:WECHAT_HOOK_URL } elseif ($hookCfg.hook_url) { [string]$hookCfg.hook_url } else { 'http://127.0.0.1:30001' }
 $hookStatusUrl = ($hookBaseUrl.TrimEnd('/') + '/QueryDB/status')
 $hookPort = ([Uri]$hookBaseUrl).Port
@@ -69,10 +73,8 @@ New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
 
 function Test-TraceDashboard {
     try {
-        $overview = Invoke-RestMethod "$dashboardUrl/api/overview" -TimeoutSec 3
-        return ($null -ne $overview -and
-            $overview.PSObject.Properties.Name -contains 'trace_records' -and
-            $overview.PSObject.Properties.Name -contains 'conversations')
+        $health = Invoke-RestMethod "$dashboardUrl/health" -TimeoutSec 2
+        return ($null -ne $health -and [string]$health.status -eq 'ready')
     } catch {
         return $false
     }
@@ -117,7 +119,7 @@ function Invoke-HealthCheck([bool]$customGateway) {
 
     # 1. Trace Dashboard
     try {
-        $overview = Invoke-RestMethod "$dashboardUrl/api/overview" -TimeoutSec 8
+        $overview = Invoke-RestMethod "$dashboardUrl/api/overview" -TimeoutSec 30
         $ok = ($null -ne $overview -and $overview.PSObject.Properties.Name -contains 'trace_records')
         $detail = if ($ok) { "traces=$($overview.trace_records)" } else { '响应格式异常' }
         if (-not $ok) { $allHealthy = $false }

@@ -68,8 +68,9 @@ if ($taskWeixin.ProcessName -ne 'Weixin') { throw '现有 Hook 不在微信进�
 $taskModules = @($taskWeixin.Modules | Where-Object { $_.ModuleName -eq 'Weixin.dll' })
 if ($taskModules.Count -ne 1) { throw '无法唯一确定微信实际加载的 DLL。' }
 $taskDll = $taskModules[0].FileName
-if ((Get-FileHash -LiteralPath $taskDll -Algorithm SHA256).Hash -ne
-    'F487E4F56930456A25FB0D7B058C77E2DCD364E268D49BDFFF4DC0E3BE26BA36') {
+$taskDllSha = (Get-FileHash -LiteralPath $taskDll -Algorithm SHA256).Hash
+if ($taskDllSha -ne 'E1D01A986B4F23288847B684E9FCEB3E1BDA873231AE856BB365DB5D0BD02BD5' -and
+    $taskDllSha -ne 'F487E4F56930456A25FB0D7B058C77E2DCD364E268D49BDFFF4DC0E3BE26BA36') {
     throw '微信 DLL 与消息接收扩展支持的指纹不匹配。'
 }
 $taskArguments = @('"' + $taskScript + '"', '--pid', [string]$taskWeixin.Id,

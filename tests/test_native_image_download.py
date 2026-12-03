@@ -255,3 +255,94 @@ def test_failed_autostart_respects_cooldown_and_logs_warning(tmp_path, caplog):
     assert launched == ["bot"]
     assert "event=native_image_download_unreachable" in caplog.text
 
+
+
+def test_ensure_native_image_download_selects_42111_adapter(tmp_path: Path, monkeypatch) -> None:
+    import hashlib
+    from echoloom.adapters import hook_native_images
+
+    workspace = tmp_path / "ws"
+    (workspace / "scripts").mkdir(parents=True)
+    (workspace / "scripts" / "run-native-image-download.py").write_text("# stub\n", encoding="utf-8")
+    adapter_dir = workspace / ".runtime" / "native-image-download"
+    adapter_dir.mkdir(parents=True)
+    adapter_42111 = adapter_dir / "wx_image_download_42111.dll"
+    adapter_42111.write_bytes(b"dll42111")
+
+    fake_weixin_dll = tmp_path / "Weixin.dll"
+    fake_weixin_dll.write_bytes(b"fake-4.2.1.11")
+    fake_sha = hashlib.sha256(b"fake-4.2.1.11").hexdigest()
+
+    monkeypatch.setitem(
+        hook_native_images.SUPPORTED_WEIXIN_DLL_ADAPTERS,
+        fake_sha,
+        ".runtime/native-image-download/wx_image_download_42111.dll",
+    )
+    assert (
+        hook_native_images.SUPPORTED_WEIXIN_DLL_ADAPTERS[
+            hook_native_images.SUPPORTED_WEIXIN_DLL_SHA256_42111
+        ]
+        == ".runtime/native-image-download/wx_image_download_42111.dll"
+    )
+    healthy_calls = 0
+
+    def _fake_healthy(*a, **kw) -> bool:
+        nonlocal healthy_calls
+        healthy_calls += 1
+        return healthy_calls > 1
+
+    monkeypatch.setattr(hook_native_images, "_service_healthy", _fake_healthy)
+    monkeypatch.setattr(hook_native_images, "_weixin_dll_for_pid", lambda pid: fake_weixin_dll)
+
+    class _FakeResp:
+        def json(self) -> dict[str, object]:
+            return {
+                "IsLogin": 1,
+                "Pid": 4321,
+                "SqliteContactDbPath": "C:/Users/demo/xwechat_files/wxid_abc/db_storage/contact/contact.db",
+            }
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args) -> None:
+            return None
+
+        def get(self, url: str):
+            return _FakeResp()
+
+    launched: dict[str, object] = {}
+
+    class _FakePopen:
+        pid = 9999
+
+        def __init__(self, cmd, **kwargs) -> None:
+            launched["cmd"] = cmd
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(
+        hook_native_images,
+        "_loopback_listener_pids",
+        lambda port: {4321} if port == 30001 else set(),
+    )
+    monkeypatch.setattr(hook_native_images.os, "name", "nt")
+    monkeypatch.setattr(hook_native_images.httpx, "Client", _FakeClient)
+    monkeypatch.setattr(hook_native_images.subprocess, "Popen", _FakePopen)
+
+    ok = hook_native_images._default_launch_native_service(
+        workspace=workspace,
+        download_url="http://127.0.0.1:30002",
+        hook_url="http://127.0.0.1:30001",
+        account_id="wxid_abc",
+    )
+    assert ok is True
+    cmd = launched["cmd"]
+    assert isinstance(cmd, list)
+    idx = cmd.index("--adapter-dll")
+    assert Path(cmd[idx + 1]).resolve() == adapter_42111.resolve()

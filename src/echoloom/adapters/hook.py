@@ -20,12 +20,17 @@ from .hook_text import HookTextSender, SendPacer
 
 
 def profile_matches_account(status: dict, account: str) -> bool:
-    profile_path = status.get("SqliteContactDbPath")
-    if not isinstance(profile_path, str) or not profile_path or not account:
+    if not account:
         return False
     account_key = account.casefold()
-    return any(part.casefold() == account_key or part.casefold().startswith(account_key + "_")
-               for part in profile_path.replace("/", "\\").split("\\"))
+    for field in ("SqliteContactDbPath", "SqliteLastDbPath"):
+        profile_path = status.get(field)
+        if not isinstance(profile_path, str) or not profile_path:
+            continue
+        if any(part.casefold() == account_key or part.casefold().startswith(account_key + "_")
+               for part in profile_path.replace("/", "\\").split("\\")):
+            return True
+    return False
 
 
 def _build_file_appmsg_xml(
@@ -97,8 +102,18 @@ class HookGateway:
         with httpx.Client(timeout=timeout_seconds, trust_env=False,
                           transport=self.transport) as client:
             status = client.get(self.base_url + "/QueryDB/status").json()
-        logged_in = status.get("IsLogin") == 1
-        matches = profile_matches_account(status, account_id)
+            logged_in = status.get("IsLogin") == 1
+            matches = profile_matches_account(status, account_id)
+            if logged_in and not matches and account_id:
+                try:
+                    profile = client.post(self.base_url + "/GetSelfProfile", json={}).json()
+                    if isinstance(profile, dict):
+                        live_id = str(
+                            profile.get("wxid") or profile.get("profile_account_id") or ""
+                        ).strip()
+                        matches = live_id.casefold() == account_id.casefold()
+                except (httpx.HTTPError, ValueError):
+                    pass
         storage = wechat_storage_root_from_status(status, account_id)
         if logged_in and matches and storage is not None:
             self.image_source.source_root = storage
@@ -117,11 +132,14 @@ class HookGateway:
 
     def send_image(self, conversation_id: str, path: Path) -> tuple[str, str | None]:
         self._pacer.wait_turn()
-        with httpx.Client(timeout=15, trust_env=False, follow_redirects=False,
-                          transport=self.transport) as hook:
-            raw = hook.post(self.base_url + "/SendImgMsg", json={
-                "wxidorgid": conversation_id, "path": str(path),
-            })
+        try:
+            with httpx.Client(timeout=15, trust_env=False, follow_redirects=False,
+                              transport=self.transport) as hook:
+                raw = hook.post(self.base_url + "/SendImgMsg", json={
+                    "wxidorgid": conversation_id, "path": str(path),
+                })
+        except httpx.HTTPError:
+            return "unknown", "hook_transport_or_response_error_delivery_may_have_occurred"
         if raw.status_code != 200 or len(raw.content) > 4096:
             return "unknown", f"hook_http_status_{raw.status_code}"
         try:

@@ -1,0 +1,1946 @@
+diff --git a/include/global.h b/include/global.h
+index 800a435..2da79b7 100644
+--- a/include/global.h
++++ b/include/global.h
+@@ -499,131 +499,56 @@ struct SelfInfo_t
+ extern SelfInfo_t SelfInfo;
+ 
+ #define WX_ADDR(offset) ((void*)((uintptr_t)g_hWeixinDll + (offset)))
+-#define XWECHAT_MAIN_CLAZZ_OFFSET            ((void*)((uintptr_t)g_hWeixinDll + 0xA83AB20))
++#define XWECHAT_MAIN_CLAZZ_OFFSET            ((void*)((uintptr_t)g_hWeixinDll + 0xBCFBCE8))
+ 
+ inline std::wstring g_MyDir;
+ 
+ inline HttpServer* g_httpServer = nullptr;
+ 
+-inline constexpr uint64_t g_Patch_Revoke = 0x22D09E7;
++inline constexpr uint64_t g_Patch_Revoke = 0x22C8D07;
+ 
+ 
+ // Weixin 4.1.10.27 (IDA imagebase 0x180000000).
+ // The previous 0x824F840/0x824F8F8 values pointed into unrelated data and
+ // caused the contact query path to call arbitrary addresses after login.
+ constexpr size_t XWECHAT_SQLITE3_VFS_OFFSET = 0xA6C04A8;
+-constexpr size_t XWECHAT_SQLITE3_API_ROUTINES_OFFSET = 0x8BB0D38;
++constexpr size_t XWECHAT_SQLITE3_API_ROUTINES_OFFSET = 0x9C7DA80;
+ constexpr size_t XWECHAT_SQLCIPHER_API_ROUTINES_OFFSET = 0x824FB48;
+ constexpr size_t XWECHAT_SQLITE3_CODEC_GET_KEY_FUNC = 0x4EE64D0;	//可以废弃不用
+ 
+ namespace offset
+ {
+-    inline constexpr uint64_t dec_pic_call = 0x493E70;
+-    // Public image-decode wrapper: normalizes wide paths (UTF-16 -> UTF-8),
+-    // probes the encryption type via sub_180494860, then dispatches to the
+-    // matching decoder (sub_180493E70 for the V2 "\x07\x08" format).
+-    inline constexpr uint64_t dec_pic_wrapper = 0x496E30;
+-    // Per-user image AES key derivation: sub_1809B1FD0(std::string* out, 2).
+-    // Returns the derived key string (first 16 bytes = AES-128-ECB key).
+-    inline constexpr uint64_t img_key_derive = 0x9B1FD0;
+-    // Per-user image XOR key derivation: sub_1809B1F20() (no args).
+-    // Returns the single XOR byte (low 8 bits) for the trailing XOR region.
+-    inline constexpr uint64_t img_xor_key = 0x9B1F20;
+-    inline constexpr uint64_t create_param2 = 0xDF40;
+-    inline constexpr uint64_t send_message = 0x1677A30;
+-    inline constexpr uint64_t param1_vtable = 0x84EC9C8; 
+-
+-    inline constexpr uint64_t param2 = 0xA0CE0B0;
+-    inline constexpr uint64_t param2_1 = 0x8595F58;
+-    inline constexpr uint64_t param2_2 = 0x8595E98; 
+-    inline constexpr uint64_t param2_3 = 0x8595DD8; 
+-    inline constexpr uintptr_t txt_message_ctr = 0x6B2C30; 
+-    inline constexpr uintptr_t txt_message_vtbl = 0x8279358;
+-    inline constexpr uint64_t img_msg_vtbl = 0x84F96B8; 
+-    inline constexpr uint64_t img_msg_vtb2 = 0x84F9748;
+-    // Verified via content-object factory sub_182A1AC80 (see notes below):
+-    inline constexpr uint64_t video_msg_vtbl = 0x84F9888;   // "VideoMessageSendSource"
+-    // Candidate appmsg/XML (msgtype 49) content vtable = generic
+-    // "MessageSendSource" base; 0x718-byte (1816) object.
+-    inline constexpr uint64_t appmsg_base_vtbl = 0x84F9A78;
+-    // Verified default factory for the generic MessageSendSource base
+-    // (sub_7FFE90C092B0, one of the 4 xrefs that write vtable 0x84F9A78):
+-    // allocates 1816 bytes, sets vtable@+0 and refcount 0x100000001@+8,
+-    // constructs the base sub-object at wrapper+0x10 via sub_7FFE8F012D30,
+-    // and returns a shared_ptr pair {obj* (=wrapper+0x10), ctrl* (=wrapper)}
+-    // in the caller-supplied 2-qword out buffer.  Base sub-object layout
+-    // (IDA-derived from the base ctor + verified against the TextMessage
+-    // struct in wx_send.cpp): WeixinString slots at 0x18/0x38/0x58/0x78/
+-    // 0xB0/0x108/0x148/0x168/0x190/0x6A8/0x6C8/0x6E8; receiver@0xB0,
+-    // msgtype@0xD8, uuid@0x6A8.  copy-from-source (forward) preserves
+-    // 0x38/0x58/0x78 and resets receiver@0xB0, so the appmsg XML body is
+-    // one of 0x38/0x58/0x78 -- swept at runtime via /ForwardXMLMsg.
+-    inline constexpr uint64_t appmsg_default_ctor = 0x46A92B0;
+-
+-    // ==== Verified sendappmsg CGI submit path (WeChat 4.1.10.27) ====
+-    // Reverse-engineered + runtime-captured via the F120 observer hook.
+-    // sendappmsg submit primitive (sub_7FFE9200F120): hardcodes
+-    // "/cgi-bin/micromsg-bin/sendappmsg" (cgi type 222), deep-copies the
+-    // caller's structured SendAppMsgRequest via sub_7FFE92DCC3D0 (CopyFrom,
+-    // const source => read-only), and dispatches through the network manager.
+-    inline constexpr uint64_t appmsg_submit = 0x36AF120;
+-    // SendAppMsgRequest default ctor (sub_7FFE92DB1B00): vtable 0x8A57138.
+-    // Sub-message pointers base@+0x08 / appmsg@+0x10 (has-bits dword @ +0x5C,
+-    // bit0x01=base, bit0x02=appmsg).
+-    inline constexpr uint64_t sendappmsg_req_ctor = 0x4451B00;
+-    // AppMsg sub-message default ctor (sub_7FFE92DB1AA0): vtable 0x8A570C8,
+-    // 120-byte object, has-bits dword @ +0x70.  ArenaStringPtr string fields:
+-    // fromusername@+0x08(0x01), tousername@+0x18(0x08), type int@+0x24(0x10),
+-    // content@+0x28(0x20), clientmsgid@+0x30(0x80).
+-    inline constexpr uint64_t appmsg_msg_ctor = 0x4451AA0;
+-    // BaseRequest sub-message default ctor (sub_7FFE8EF3A8A0): vtable
+-    // 0x82651E8, 56-byte object, has-bits dword @ +0x30; default-constructs
+-    // empty (no session data required).
+-    inline constexpr uint64_t sendappmsg_base_ctor = 0x5DA8A0;
+-    // SendAppMsgRequest deep-copy primitive (sub_7FFE92DCC3D0): calls
+-    // dest->Clear() then copy-assign (sub_7FFE92DCAC60), which deep-copies
+-    // every set field per the has-bits.  Used to clone the first real,
+-    // complete request into a persistent template so SendAppMsg replays a
+-    // fully-valid SendAppMsgRequest (valid BaseRequest session + all required
+-    // scalar fields) and only swaps the appmsg recipient/content/clientmsgid.
+-    inline constexpr uint64_t sendappmsg_req_copy = 0x446C3D0;
+-
+-    // ==== Custom-vtable sendappmsg CGI task (WeChat 4.1.10.27) ====
+-    // Real-send path that NEVER hands WeChat a native protobuf object to
+-    // serialize (the async serialize of a native SendAppMsgRequest crashed the
+-    // worker at Weixin.dll+0x46a92e3).  Instead WeixinSend::SendAppMsg builds
+-    // the CGI task exactly like the native submit primitive, then overrides
+-    // the task vtable so the serialize slot emits hand-serialized protobuf
+-    // bytes and the response slot captures the reply; the task is dispatched
+-    // through the live manager (g_AppMsgSubmitManager) via manager->vtable[5]
+-    // and intentionally leaked (custom no-op dtor) to avoid any
+-    // cross-allocator free / uninitialised-field destruct.
+-    //
+-    // Task ctor sub_7FFE9200F460: cgi type<-task_info+16, endpoint<-task_info
+-    // +24, empty inner request built @task+240, response holder @task+208,
+-    // state=3.  Task vtable off_7FFE97216F98 = 6 slots
+-    // [dtor, serialize, response, getinner(->task+240), dummy, literal 1].
+-    inline constexpr uint64_t appmsg_task_ctor   = 0x36AF460;
+-    // Holder helpers used by the serialize/response slots (sub_7FFE8EF3A760 /
+-    // sub_7FFE8EF3A7D0 / sub_7FFE8EF3A7A0): append bytes to the output holder,
+-    // read the response holder size, and read the response holder data ptr.
+-    inline constexpr uint64_t appmsg_holder_write = 0x5DA760;
+-    inline constexpr uint64_t appmsg_holder_size  = 0x5DA7D0;
+-    inline constexpr uint64_t appmsg_holder_data  = 0x5DA7A0;
+-
+-    // Native "insert local system message into a conversation" primitive
+-    // (sub_184C280B0): builds
+-    //   <?xml version="1.0"?>\n<sysmsg type="paymsg"><content>
+-    //     <![CDATA[<arg3>]]></content></sysmsg>
+-    // constructs a 728-byte local message object (type 10000 via
+-    // sub_180A1B1B0), stamps the talker via sub_180A1AB20, and inserts it into
+-    // the conversation through sub_18173DA00.  Signature (verified by
+-    // decompile; a1 is unused in the body):
+-    //   sub_184C280B0(void* /*unused*/, WeixinString* talker, WeixinString* content)
+-    // Both talker and content are WeixinString (16-byte SSO buffer, then
+-    // length @+0x10 / capacity @+0x18; heap when length >= 0x10).  Used by the
+-    // experimental recall-tip injection (WeixinSend::InsertLocalSysTip).
+-    inline constexpr uint64_t revoke_tip_insert = 0x4C280B0;
++    inline constexpr uint64_t dec_pic_call = 0x504FC0;
++    inline constexpr uint64_t dec_pic_wrapper = 0x507FB0;
++    inline constexpr uint64_t img_key_derive = 0xA99480;
++    inline constexpr uint64_t img_xor_key = 0xA99220;
++
++    // Native SendMgr + MessageSendSource path (WeChat 4.2.1.11)
++    inline constexpr uint64_t get_account = 0x1F090;
++    inline constexpr uint64_t get_service_mgr = 0x3379F0;
++    inline constexpr uint64_t get_send_mgr = 0x6CE890;
++    inline constexpr uint64_t svc_lookup_mgr = 0x2E1FF0;
++    inline constexpr uint64_t svc_create_mgr = 0x2E0EE0;
++    inline constexpr uint64_t cast_send_mgr = 0x33A50;
++    inline constexpr uint64_t send_mgr_type_vtbl = 0x91DBDF8;
++    inline constexpr uint64_t send_mgr_send = 0x17081E0; // r9b=1 full async send (0x1708830 passes r9b=0 local-only insert)
++    inline constexpr uint64_t coroutine_create = 0x4372C0;
++    inline constexpr uint64_t coroutine_start = 0x437550;
++    inline constexpr uint64_t free_weixin_mem = 0x77210BC;
++    inline constexpr uint64_t text_msg_sp_ctor = 0x6CE770;
++    inline constexpr uint64_t img_msg_sp_ctor = 0x1C703D0;
++    inline constexpr uint64_t weixin_str_assign = 0x1CEE80;
++    inline constexpr uint64_t weixin_wstr_assign = 0x91840;
++
++    // sendappmsg CGI task path (WeChat 4.2.1.11)
++    inline constexpr uint64_t appmsg_submit = 0x654F60;
++    inline constexpr uint64_t appmsg_task_ctor = 0x397EFD0;
++    inline constexpr uint64_t appmsg_holder_write = 0x65C760;
++    inline constexpr uint64_t appmsg_holder_size  = 0x65C7D0;
++    inline constexpr uint64_t appmsg_holder_data  = 0x65C7A0;
++
++    // Native local system-message inserter (WeChat 4.2.1.11)
++    inline constexpr uint64_t revoke_tip_insert = 0x54327A0;
+ }
+ 
+ 
+diff --git a/launcher/WeChatHookLauncher.cpp b/launcher/WeChatHookLauncher.cpp
+index e7728cc..0067b69 100644
+--- a/launcher/WeChatHookLauncher.cpp
++++ b/launcher/WeChatHookLauncher.cpp
+@@ -52,9 +52,9 @@ static bool ExactWeixinVersion(const std::wstring& exe, std::wstring& err) {
+       !info || length < sizeof(VS_FIXEDFILEINFO) || info->dwSignature != 0xFEEF04BD) {
+     err = L"Invalid Weixin.exe version resource"; return false;
+   }
+-  if (info->dwProductVersionMS != MAKELONG(1, 4) ||
+-      info->dwProductVersionLS != MAKELONG(27, 10)) {
+-    err = L"Weixin.exe must be exactly 4.1.10.27"; return false;
++  if (info->dwProductVersionMS != MAKELONG(2, 4) ||
++      info->dwProductVersionLS != MAKELONG(11, 1)) {
++    err = L"Weixin.exe must be exactly 4.2.1.11"; return false;
+   }
+   return true;
+ }
+diff --git a/src/GetSelfProfile.cpp b/src/GetSelfProfile.cpp
+index 12481d5..47e85e9 100644
+--- a/src/GetSelfProfile.cpp
++++ b/src/GetSelfProfile.cpp
+@@ -29,6 +29,38 @@ std::unordered_map<std::string, json> g_ProfileContactCache;
+ std::atomic<bool> g_ContactBackfillDone{false};
+ std::atomic<bool> g_ContactBackfillRunning{false};
+ 
++bool IsValidUtf8String(const char* data, size_t len)
++{
++    if (!data || len == 0)
++        return false;
++    const unsigned char* p = reinterpret_cast<const unsigned char*>(data);
++    size_t i = 0;
++    while (i < len) {
++        const unsigned char c = p[i];
++        if (c == 0)
++            return false;
++        if (c < 0x80) {
++            if (c < 0x20 && c != '\t' && c != '\n' && c != '\r')
++                return false;
++            ++i;
++            continue;
++        }
++        size_t need = 0;
++        if ((c & 0xE0) == 0xC0 && c >= 0xC2) need = 1;
++        else if ((c & 0xF0) == 0xE0) need = 2;
++        else if ((c & 0xF8) == 0xF0 && c <= 0xF4) need = 3;
++        else return false;
++        if (i + need >= len)
++            return false;
++        for (size_t k = 1; k <= need; ++k) {
++            if ((p[i + k] & 0xC0) != 0x80)
++                return false;
++        }
++        i += need + 1;
++    }
++    return true;
++}
++
+ bool ReadProfileInlineString(uintptr_t base, size_t offset, std::string& value)
+ {
+     char buffer[64]{};
+@@ -40,7 +72,7 @@ bool ReadProfileInlineString(uintptr_t base, size_t offset, std::string& value)
+     }
+ 
+     const size_t length = strnlen_s(buffer, sizeof(buffer));
+-    if (length == 0 || length >= sizeof(buffer)) {
++    if (length == 0 || length >= sizeof(buffer) || !IsValidUtf8String(buffer, length)) {
+         value.clear();
+         return false;
+     }
+@@ -48,6 +80,99 @@ bool ReadProfileInlineString(uintptr_t base, size_t offset, std::string& value)
+     return true;
+ }
+ 
++bool ReadWeixinStdStringRaw(uintptr_t fieldAddr, char* outBuf, size_t outCap, size_t* outLen)
++{
++    if (!fieldAddr || !outBuf || outCap == 0 || !outLen)
++        return false;
++    *outLen = 0;
++    __try {
++        const uint64_t* words = reinterpret_cast<const uint64_t*>(fieldAddr);
++        const uint64_t len = words[2];
++        const uint64_t cap = words[3];
++        if (len == 0 || len >= outCap || cap < len || cap > 0x100000)
++            return false;
++        const char* src = cap >= 16
++            ? reinterpret_cast<const char*>(words[0])
++            : reinterpret_cast<const char*>(fieldAddr);
++        if (!src)
++            return false;
++        std::memcpy(outBuf, src, static_cast<size_t>(len));
++        outBuf[len] = '\0';
++        *outLen = static_cast<size_t>(len);
++        return true;
++    } __except (EXCEPTION_EXECUTE_HANDLER) {
++        *outLen = 0;
++        return false;
++    }
++}
++
++bool ReadWeixinStdString(uintptr_t fieldAddr, std::string& out)
++{
++    char buf[512]{};
++    size_t len = 0;
++    if (!ReadWeixinStdStringRaw(fieldAddr, buf, sizeof(buf), &len)) {
++        out.clear();
++        return false;
++    }
++    if (!IsValidUtf8String(buf, len)) {
++        out.clear();
++        return false;
++    }
++    out.assign(buf, len);
++    return true;
++}
++
++bool ReadAccountMapWStrRaw(uintptr_t wxBase, uintptr_t accountObj, int key,
++                           wchar_t* outBuf, size_t outCap, size_t* outChars)
++{
++    if (!wxBase || !accountObj || !outBuf || outCap == 0 || !outChars)
++        return false;
++    *outChars = 0;
++    struct alignas(16) WStrBuf {
++        uint64_t w[4];
++    };
++    __try {
++        WStrBuf ws{};
++        using GetMapFn = void*(__fastcall*)(uint64_t acc, void* outWstr, int* keyPtr);
++        using DtorWFn = void(__fastcall*)(void* ws);
++        int k = key;
++        reinterpret_cast<GetMapFn>(wxBase + 0x3368C0)(static_cast<uint64_t>(accountObj), &ws, &k);
++        const uint64_t len = ws.w[2];
++        const uint64_t cap = ws.w[3];
++        bool ok = false;
++        if (len > 0 && len < outCap && cap >= len && cap <= 0x100000) {
++            const wchar_t* src = cap >= 8
++                ? reinterpret_cast<const wchar_t*>(ws.w[0])
++                : reinterpret_cast<const wchar_t*>(&ws);
++            if (src) {
++                std::memcpy(outBuf, src, static_cast<size_t>(len) * sizeof(wchar_t));
++                outBuf[len] = L'\0';
++                *outChars = static_cast<size_t>(len);
++                ok = true;
++            }
++        }
++        reinterpret_cast<DtorWFn>(wxBase + 0x7510)(&ws);
++        return ok;
++    } __except (EXCEPTION_EXECUTE_HANDLER) {
++        *outChars = 0;
++        return false;
++    }
++}
++
++std::string ReadAccountMapUtf8(uintptr_t wxBase, uintptr_t accountObj, int key)
++{
++    wchar_t wbuf[512]{};
++    size_t wlen = 0;
++    if (!ReadAccountMapWStrRaw(wxBase, accountObj, key, wbuf, 512, &wlen) || wlen == 0)
++        return {};
++    const int n = WideCharToMultiByte(CP_UTF8, 0, wbuf, static_cast<int>(wlen), nullptr, 0, nullptr, nullptr);
++    if (n <= 0)
++        return {};
++    std::string out(static_cast<size_t>(n), '\0');
++    WideCharToMultiByte(CP_UTF8, 0, wbuf, static_cast<int>(wlen), out.data(), n, nullptr, nullptr);
++    return IsValidUtf8String(out.data(), out.size()) ? out : std::string{};
++}
++
+ struct RuntimeProfile {
+     std::string accountId;
+     std::string alias;
+@@ -244,6 +369,9 @@ void ApplyContactRow(RuntimeProfile& profile, const json& row)
+ {
+     if (!row.is_object())
+         return;
++    const std::string nick = ReadContactString(row, {"NickName", "nick_name", "nickname"});
++    if (profile.nickname.empty() && !nick.empty())
++        profile.nickname = nick;
+     profile.alias = ReadContactString(row, {"Alias", "alias"});
+     profile.area = ReadContactString(row, {"Province", "province"});
+     const std::string city = ReadContactString(row, {"City", "city"});
+@@ -305,15 +433,70 @@ RuntimeProfile ReadRuntimeProfile()
+     if (!object || !g_IsLogin)
+         return profile;
+ 
+-    // WeChat 4.1.10.27: ProfileObject + 0x40 is the profile-data subobject.
+-    const uintptr_t fields = object + 0x40;
+     profile.object = object;
+-    // Each field stores its length/capacity at the preceding 8-byte slot and
+-    // the inline UTF-8 bytes at +0x28, +0x48 and +0x68 respectively.
+-    const bool idOk = ReadProfileInlineString(fields, 0x28, profile.accountId);
+-    const bool nicknameOk = ReadProfileInlineString(fields, 0x48, profile.nickname);
+-    const bool phoneOk = ReadProfileInlineString(fields, 0x68, profile.phone);
+-    profile.valid = idOk || nicknameOk || phoneOk;
++    const uintptr_t wxBase = reinterpret_cast<uintptr_t>(g_hWeixinDll);
++    auto isPathLike = [](const std::string& s) -> bool {
++        return s.find('\\') != std::string::npos ||
++               s.find('/') != std::string::npos ||
++               s.find(":\\") != std::string::npos ||
++               s.find("xwechat_files") != std::string::npos;
++    };
++    auto extractWxidFromPath = [](const std::string& s) -> std::string {
++        const size_t pos = s.find("xwechat_files\\");
++        if (pos == std::string::npos)
++            return {};
++        const size_t start = pos + 14;
++        const size_t end = s.find('\\', start);
++        const std::string seg = end == std::string::npos ? s.substr(start) : s.substr(start, end - start);
++        // Strip trailing _xxxx instance suffix when folder looks like wxid_..._xxxx
++        const size_t under = seg.rfind('_');
++        if (seg.rfind("wxid_", 0) == 0 && under != std::string::npos && under > 5 && seg.size() - under == 5)
++            return seg.substr(0, under);
++        return seg;
++    };
++    if (wxBase) {
++        std::string s258, s1f8, s218, s400, s420;
++        ReadWeixinStdString(object + 0x258, s258);
++        ReadWeixinStdString(object + 0x1F8, s1f8);
++        ReadWeixinStdString(object + 0x218, s218);
++        ReadWeixinStdString(object + 0x400, s400);
++        ReadWeixinStdString(object + 0x420, s420);
++
++        const std::string k2 = ReadAccountMapUtf8(wxBase, object, 2);
++        const std::string k3 = ReadAccountMapUtf8(wxBase, object, 3);
++        const std::string k15 = ReadAccountMapUtf8(wxBase, object, 15);
++        const std::string k17 = ReadAccountMapUtf8(wxBase, object, 17);
++
++        if (!s420.empty() && !isPathLike(s420)) profile.accountId = s420;
++        else if (!s400.empty() && !isPathLike(s400)) profile.accountId = s400;
++        else if (!k17.empty() && !isPathLike(k17)) profile.accountId = k17;
++        else if (!s258.empty() && !isPathLike(s258)) profile.accountId = s258;
++        if (!s218.empty() && !isPathLike(s218)) profile.alias = s218;
++        else if (!s1f8.empty() && !isPathLike(s1f8)) profile.alias = s1f8;
++        if (!k3.empty() && !isPathLike(k3)) profile.nickname = k3;
++        else if (!k15.empty() && !isPathLike(k15)) profile.nickname = k15;
++        if (!k2.empty() && !isPathLike(k2)) profile.phone = k2;
++        else if (!s400.empty() && !isPathLike(s400) && s400 != profile.accountId) profile.phone = s400;
++
++        if (profile.accountId.empty()) {
++            for (const std::string& p : {s1f8, s218, s258, s400, k2}) {
++                const std::string ex = extractWxidFromPath(p);
++                if (!ex.empty()) {
++                    profile.accountId = ex;
++                    break;
++                }
++            }
++        }
++    }
++
++    if (profile.accountId.empty() && profile.nickname.empty() && profile.phone.empty()) {
++        const uintptr_t fields = object + 0x40;
++        ReadProfileInlineString(fields, 0x28, profile.accountId);
++        ReadProfileInlineString(fields, 0x48, profile.nickname);
++        ReadProfileInlineString(fields, 0x68, profile.phone);
++    }
++
++    profile.valid = !profile.accountId.empty() || !profile.nickname.empty() || !profile.phone.empty();
+     return profile;
+ }
+ 
+diff --git a/src/inline_weixin_dll_load.cpp b/src/inline_weixin_dll_load.cpp
+index 431b9c6..7b3a613 100644
+--- a/src/inline_weixin_dll_load.cpp
++++ b/src/inline_weixin_dll_load.cpp
+@@ -222,7 +222,7 @@ using FnLoginFinish = int64_t(__fastcall*)(int64_t context, void* payload);
+ static FnLoginFinish g_OriginalLoginFinish = nullptr;
+ static LONG g_LoginFinishHookInstalled = 0;
+ using FnManagerGetter = void*(__fastcall*)();
+-using FnProfileGetter = void(__fastcall*)(void* manager, void** out_object);
++using FnProfileGetter = void**(__fastcall*)(void* manager, void** out_object);
+ static FnManagerGetter g_OriginalManagerGetter = nullptr;
+ static FnProfileGetter g_OriginalProfileGetter = nullptr;
+ static LONG g_ManagerHookInstalled = 0;
+@@ -341,12 +341,14 @@ using FnHistoryAddMsgCommit = int64_t(__fastcall*)(int64_t);
+ static FnHistoryAddMsgCommit g_OriginalHistoryAddMsgCommit = nullptr;
+ static LONG g_HistoryAddMsgCommitHookState = 0;
+ using FnSqlitePrepare = int(*)(sqlite3*, const char*, int, sqlite3_stmt**, const char**);
++using FnSqlitePrepareV3 = int(*)(sqlite3*, const char*, int, unsigned int, sqlite3_stmt**, const char**);
+ using FnSqlitePrepare16 = int(*)(sqlite3*, const void*, int, sqlite3_stmt**, const void**);
+ using FnSqliteBindText = int(*)(sqlite3_stmt*, int, const char*, int, void(*)(void*));
+ using FnSqliteBindText16 = int(*)(sqlite3_stmt*, int, const void*, int, void(*)(void*));
+ using FnSqliteStep = int(*)(sqlite3_stmt*);
+ static FnSqlitePrepare g_OriginalSqlitePrepare = nullptr;
+ static FnSqlitePrepare g_OriginalSqlitePrepareV2 = nullptr;
++static FnSqlitePrepareV3 g_OriginalSqlitePrepareV3 = nullptr;
+ static FnSqliteBindText g_OriginalSqliteBindText = nullptr;
+ static FnSqliteBindText16 g_OriginalSqliteBindText16 = nullptr;
+ static FnSqliteStep g_OriginalSqliteStep = nullptr;
+@@ -2019,25 +2021,22 @@ static void TryProcessPendingContactQuery(sqlite3* db)
+         std::lock_guard<std::mutex> lock(g_ContactQueryMutex);
+         if (!g_ContactQueryActive || g_ContactQueryClaimed)
+             return;
+-        if (g_SqliteContactDbHandle != 0 &&
+-            reinterpret_cast<uint64_t>(db) != g_SqliteContactDbHandle) {
+-            // WeChat may rotate connections while keeping the same contact
+-            // worker thread.  Accept a new handle from that already observed
+-            // thread; the schema check below still rejects auxiliary DBs.
+-            const bool sameContactThread =
+-                g_SqliteContactDbThreadId != 0 &&
+-                static_cast<uint64_t>(GetCurrentThreadId()) ==
+-                    g_SqliteContactDbThreadId;
+-            if (!sameContactThread && IdentifyMicroMsgDatabase(db) == 0)
+-                return;
+-        }
+-        if (g_ContactQueryGeneric) {
+-            const int databaseKind = IdentifyMicroMsgDatabase(db);
+-            if (databaseKind == 0)
+-                return;
+-            if (databaseKind < 0 && g_SqliteContactDbHandle != 0 &&
+-                reinterpret_cast<uint64_t>(db) != g_SqliteContactDbHandle)
++        const bool wantContactDb =
++            !g_ContactQueryGeneric ||
++            g_ContactQueryDbName.empty() ||
++            g_ContactQueryDbName == "MicroMsg.db" ||
++            g_ContactQueryDbName == "contact.db";
++        const int databaseKind = IdentifyMicroMsgDatabase(db);
++        if (wantContactDb) {
++            if (g_SqliteContactDbHandle != 0) {
++                if (reinterpret_cast<uint64_t>(db) != g_SqliteContactDbHandle &&
++                    databaseKind != 1)
++                    return;
++            } else if (databaseKind != 1) {
+                 return;
++            }
++        } else if (databaseKind == 0) {
++            return;
+         }
+         g_ContactQueryClaimed = true;
+         InterlockedIncrement(reinterpret_cast<volatile LONG*>(&g_ContactQueryClaims));
+@@ -2207,7 +2206,20 @@ bool RunContactQueryOnSqliteThread(const std::string& wxid, std::string& resultJ
+     g_ContactQueryDbName = "MicroMsg.db";
+     g_ContactQuerySql.clear();
+     g_ContactQueryResult.clear();
+-    if (!g_ContactQueryCv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
++    const uint32_t firstWaitMs = (g_SqliteContactDbHandle != 0 && timeoutMs > 400)
++        ? 400u : timeoutMs;
++    if (!g_ContactQueryCv.wait_for(lock, std::chrono::milliseconds(firstWaitMs),
++                                   [] { return g_ContactQueryDone; }) &&
++        g_SqliteContactDbHandle != 0 && !g_ContactQueryClaimed) {
++        auto* contactDb = reinterpret_cast<sqlite3*>(
++            static_cast<uintptr_t>(g_SqliteContactDbHandle));
++        lock.unlock();
++        TryProcessPendingContactQuery(contactDb);
++        lock.lock();
++    }
++    const uint32_t remainMs = timeoutMs > firstWaitMs ? (timeoutMs - firstWaitMs) : 50u;
++    if (!g_ContactQueryDone &&
++        !g_ContactQueryCv.wait_for(lock, std::chrono::milliseconds(remainMs),
+                                    [] { return g_ContactQueryDone; })) {
+         g_ContactQueryActive = false;
+         g_ContactQueryWxid.clear();
+@@ -2246,7 +2258,20 @@ bool RunSqlQueryOnSqliteThread(const std::string& dbname, const std::string& sql
+     g_ContactQueryDbName = dbname;
+     g_ContactQuerySql = sql;
+     g_ContactQueryResult.clear();
+-    if (!g_ContactQueryCv.wait_for(lock, std::chrono::milliseconds(timeoutMs),
++    const uint32_t firstWaitMs = (g_SqliteContactDbHandle != 0 && timeoutMs > 400)
++        ? 400u : timeoutMs;
++    if (!g_ContactQueryCv.wait_for(lock, std::chrono::milliseconds(firstWaitMs),
++                                   [] { return g_ContactQueryDone; }) &&
++        g_SqliteContactDbHandle != 0 && !g_ContactQueryClaimed) {
++        auto* contactDb = reinterpret_cast<sqlite3*>(
++            static_cast<uintptr_t>(g_SqliteContactDbHandle));
++        lock.unlock();
++        TryProcessPendingContactQuery(contactDb);
++        lock.lock();
++    }
++    const uint32_t remainMs = timeoutMs > firstWaitMs ? (timeoutMs - firstWaitMs) : 50u;
++    if (!g_ContactQueryDone &&
++        !g_ContactQueryCv.wait_for(lock, std::chrono::milliseconds(remainMs),
+                                    [] { return g_ContactQueryDone; })) {
+         g_ContactQueryActive = false;
+         g_ContactQueryGeneric = false;
+@@ -3201,18 +3226,22 @@ static void InstallAppMsgSubmitObserverHook()
+ // a card by hand (the sendappmsg-specific F120 observer only fires when a card
+ // is actually sent).  The original dispatch is always forwarded unchanged and
+ // its return value preserved.
+-typedef int64_t (__fastcall* TaskDispatch_t)(uint64_t a1, uint64_t a2);
++typedef int64_t (__fastcall* TaskDispatch_t)(uint64_t a1, uint64_t a2, uint64_t a3,
++                                              uint64_t a4, uint64_t a5, uint64_t a6,
++                                              uint64_t a7);
+ static TaskDispatch_t g_OriginalTaskDispatch = nullptr;
+ static volatile LONG g_TaskDispatchHookState = 0;
+ 
+-static int64_t __fastcall Hook_TaskDispatch(uint64_t a1, uint64_t a2)
++static int64_t __fastcall Hook_TaskDispatch(uint64_t a1, uint64_t a2, uint64_t a3,
++                                            uint64_t a4, uint64_t a5, uint64_t a6,
++                                            uint64_t a7)
+ {
+     InterlockedIncrement(reinterpret_cast<volatile LONG*>(&g_TaskDispatchCalls));
+     if (a1 && !g_AppMsgSubmitManager)
+         InterlockedExchange64(reinterpret_cast<volatile LONG64*>(&g_AppMsgSubmitManager),
+                               static_cast<LONG64>(a1));
+     return g_OriginalTaskDispatch
+-        ? g_OriginalTaskDispatch(a1, a2) : 0;
++        ? g_OriginalTaskDispatch(a1, a2, a3, a4, a5, a6, a7) : 0;
+ }
+ 
+ static void InstallTaskDispatchObserverHook()
+@@ -3220,7 +3249,7 @@ static void InstallTaskDispatchObserverHook()
+     if (InterlockedCompareExchange(&g_TaskDispatchHookState, 1, 0) != 0)
+         return;
+     void* target = reinterpret_cast<void*>(
+-        reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x304F80);
++        reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x654F60);
+     if (MH_CreateHook(target, reinterpret_cast<void*>(&Hook_TaskDispatch),
+                       reinterpret_cast<void**>(&g_OriginalTaskDispatch)) != MH_OK ||
+         MH_EnableHook(target) != MH_OK)
+@@ -3619,7 +3648,7 @@ static bool CopyValidatedAddMsgString(int64_t item, size_t fieldOffset,
+         const uintptr_t stringVtable =
+             *reinterpret_cast<const uintptr_t*>(arenaString);
+         const uintptr_t expectedStringVtable =
+-            reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x82643A8;
++            reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x91CA478;
+         if (stringVtable != expectedStringVtable)
+             return false;
+ 
+@@ -3940,7 +3969,7 @@ static bool CaptureValidatedAddMsgItemRaw(int64_t item, AddMsgCapture& capture)
+     __try {
+         const uintptr_t vtable = *reinterpret_cast<const uintptr_t*>(item);
+         const uintptr_t expectedVtable =
+-            reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x83DF408;
++            reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x9301248;
+         if (vtable != expectedVtable)
+             return false;
+ 
+@@ -4055,8 +4084,8 @@ static char __fastcall Hook_SyncBatchProcessor(int64_t context, int64_t* items,
+     InterlockedIncrement(reinterpret_cast<volatile LONG*>(&g_SyncBatchProcessorCalls));
+     InterlockedExchange64(reinterpret_cast<volatile LONG64*>(&g_SyncBatchLastContext),
+                           static_cast<LONG64>(context));
+-    RecordMessageBranchTrace("sub_1816D5180_args",
+-                             reinterpret_cast<uint64_t>(g_hWeixinDll) + 0x16D5180,
++    RecordMessageBranchTrace("sub_18172FF10_args",
++                             reinterpret_cast<uint64_t>(g_hWeixinDll) + 0x172FF10,
+                              static_cast<uint64_t>(context),
+                              reinterpret_cast<uint64_t>(items),
+                              (static_cast<uint64_t>(a3) << 8) |
+@@ -4070,7 +4099,7 @@ static void InstallSyncBatchProcessorHook()
+ {
+     if (InterlockedCompareExchange(&g_SyncBatchProcessorHookState, 1, 0) != 0)
+         return;
+-    void* target = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x16D5180);
++    void* target = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x172FF10);
+     if (MH_CreateHook(target, reinterpret_cast<void*>(&Hook_SyncBatchProcessor),
+                       reinterpret_cast<void**>(&g_OriginalSyncBatchProcessor)) != MH_OK ||
+         MH_EnableHook(target) != MH_OK) {
+@@ -4793,11 +4822,11 @@ static int64_t __fastcall Hook_SysMsgParser(int64_t object, int64_t node, int64_
+     g_MessageStructSource = static_cast<uint64_t>(node);
+     g_MessageStructTarget = static_cast<uint64_t>(object);
+     InterlockedIncrement(reinterpret_cast<volatile LONG*>(&g_SysMsgParserCalls));
+-    RecordMessageBranchTrace("sub_1822D07C0", reinterpret_cast<uint64_t>(g_hWeixinDll) + 0x22D07C0,
++    RecordMessageBranchTrace("sub_1822C8AE0", reinterpret_cast<uint64_t>(g_hWeixinDll) + 0x22C8AE0,
+                              static_cast<uint64_t>(object), static_cast<uint64_t>(node),
+                              static_cast<uint64_t>(flag));
+ 
+-    CopyNativeStringAt(object, 0x1A0, g_MessageStructTalker, sizeof(g_MessageStructTalker));   // sysmsg type
++    CopyNativeStringAt(object, 0x220, g_MessageStructTalker, sizeof(g_MessageStructTalker));   // sysmsg type
+     CopyNativeStringAt(object, 0x1D0, g_MessageStructContent, sizeof(g_MessageStructContent)); // content/replacemsg
+     CopyNativeStringAt(object, 0x1F0, g_MessageStructExtra1, sizeof(g_MessageStructExtra1));    // session
+     CopyNativeStringAt(object, 0x350, g_MessageStructExtra2, sizeof(g_MessageStructExtra2));    // replacemsg variant
+@@ -4925,7 +4954,7 @@ static void InstallSysMsgParserHook()
+ {
+     if (InterlockedCompareExchange(&g_SysMsgParserHookState, 1, 0) != 0)
+         return;
+-    void* target = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x22D07C0);
++    void* target = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x22C8AE0);
+     if (MH_CreateHook(target, reinterpret_cast<void*>(&Hook_SysMsgParser),
+                       reinterpret_cast<void**>(&g_OriginalSysMsgParser)) != MH_OK ||
+         MH_EnableHook(target) != MH_OK)
+@@ -5187,6 +5216,23 @@ static int Hook_SqlitePrepareV2(sqlite3* db, const char* sql, int nByte,
+     return rc;
+ }
+ 
++static int Hook_SqlitePrepareV3(sqlite3* db, const char* sql, int nByte,
++                                unsigned int prepFlags, sqlite3_stmt** stmt, const char** tail)
++{
++    InterlockedIncrement(reinterpret_cast<volatile LONG*>(&g_SqlitePrepareV2Calls));
++    CaptureSqliteDbHandle(db);
++    CaptureSqlText(sql, nByte, g_SqliteLastSql, g_SqliteInterestingSql);
++    if (!g_ContactQueryInProgress)
++        CaptureContactDbHandle(db, sql, nByte);
++    const int rc = g_OriginalSqlitePrepareV3
++        ? g_OriginalSqlitePrepareV3(db, sql, nByte, prepFlags, stmt, tail)
++        : SQLITE_ERROR;
++    if (rc == SQLITE_OK && stmt)
++        RememberSqliteStatement(stmt, sql, nByte);
++    TryProcessPendingContactQuery(db);
++    return rc;
++}
++
+ static int Hook_SqliteBindText(sqlite3_stmt* stmt, int index, const char* text,
+                                int nByte, void(*destructor)(void*))
+ {
+@@ -5281,6 +5327,8 @@ static void InstallSqliteApiHooks()
+                                      &g_OriginalSqlitePrepare, &g_SqlitePrepareTarget) || ok;
+         ok = TryInstallSqliteApiHook(api->prepare_v2, reinterpret_cast<void*>(&Hook_SqlitePrepareV2),
+                                      &g_OriginalSqlitePrepareV2, &g_SqlitePrepareV2Target) || ok;
++        ok = TryInstallSqliteApiHook(api->prepare_v3, reinterpret_cast<void*>(&Hook_SqlitePrepareV3),
++                                     &g_OriginalSqlitePrepareV3, nullptr) || ok;
+         ok = TryInstallSqliteApiHook(api->bind_text, reinterpret_cast<void*>(&Hook_SqliteBindText),
+                                      &g_OriginalSqliteBindText, &g_SqliteBindTextTarget) || ok;
+         ok = TryInstallSqliteApiHook(api->bind_text16, reinterpret_cast<void*>(&Hook_SqliteBindText16),
+@@ -5296,6 +5344,7 @@ static void InstallSqliteApiHooks()
+     } else {
+         g_OriginalSqlitePrepare = nullptr;
+         g_OriginalSqlitePrepareV2 = nullptr;
++        g_OriginalSqlitePrepareV3 = nullptr;
+         g_OriginalSqliteBindText = nullptr;
+         g_OriginalSqliteBindText16 = nullptr;
+         g_OriginalSqliteStep = nullptr;
+@@ -5628,10 +5677,11 @@ static void InstallProfileFieldHook()
+     }
+ }
+ 
+-static void __fastcall Hook_ProfileGetter(void* manager, void** out_object)
++static void** __fastcall Hook_ProfileGetter(void* manager, void** out_object)
+ {
+-    if (g_OriginalProfileGetter)
+-        g_OriginalProfileGetter(manager, out_object);
++    void** ret = g_OriginalProfileGetter
++        ? g_OriginalProfileGetter(manager, out_object)
++        : out_object;
+     InterlockedIncrement(reinterpret_cast<volatile LONG*>(&g_ProfileGetterCalls));
+     if (out_object && *out_object) {
+         g_ProfileObject = reinterpret_cast<uint64_t>(*out_object);
+@@ -5647,6 +5697,7 @@ static void __fastcall Hook_ProfileGetter(void* manager, void** out_object)
+         if (g_IsLogin && nullStreak >= 8)
+             SetMirroredLoginState(0);
+     }
++    return ret;
+ }
+ 
+ using FnManagerContainerGetter = void(__fastcall*)(void* manager, void** out_object);
+@@ -5703,7 +5754,7 @@ static void InstallManagerGetterHook()
+     if (InterlockedCompareExchange(&g_ManagerHookInstalled, 1, 0) != 0)
+         return;
+     void* target = reinterpret_cast<void*>(
+-        reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x410C0);
++        reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x1DA90);
+     if (MH_CreateHook(
+             target,
+             reinterpret_cast<void*>(&Hook_ManagerGetter),
+@@ -5749,9 +5800,9 @@ static void InstallLoginStateProbeHook()
+     if (InterlockedCompareExchange(&g_LoginStateHookInstalled, 1, 0) != 0)
+         return;
+ 
+-    // IDA imagebase 0x180000000, function RVA 0x36AB30.
++    // IDA imagebase 0x180000000, function RVA 0x3834C0.
+     void* target = reinterpret_cast<void*>(
+-        reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x36AB30);
++        reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x3834C0);
+     if (MH_CreateHook(
+             target,
+             reinterpret_cast<void*>(&Hook_LoginStateProbe),
+@@ -5771,7 +5822,7 @@ static void InstallLoginFinishHook()
+     if (InterlockedCompareExchange(&g_LoginFinishHookInstalled, 1, 0) != 0)
+         return;
+     void* target = reinterpret_cast<void*>(
+-        reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x70FB30);
++        reinterpret_cast<uintptr_t>(g_hWeixinDll) + 0x7A2760);
+     if (MH_CreateHook(
+             target,
+             reinterpret_cast<void*>(&Hook_LoginFinish),
+@@ -5829,72 +5880,49 @@ void Evt_WeixinLoad()
+ 
+     InstallLoginStateProbeHook();
+     InstallLoginFinishHook();
+-    // Re-enable only profile observation for the current isolation pass.
+     InstallManagerGetterHook();
+-    InstallProfileFieldHook();
+-    InstallProfileContainerHooks();
+-    // The older dispatch hook uses unverified getter offsets on a different
+-    // message object. Keep it disabled while the safe 0x78-byte observation
+-    // boundary is being validated in Hook_SyncBatchProcessor.
+-    InstallMessageParserHook();
+-    // Observe the verified 4.1.10.27 sysmsg/revokemsg parser.  This hook is
+-    // intentionally read-only until the downstream delete/replace boundary
+-    // is confirmed by a real revoke test.
+     InstallSysMsgParserHook();
+-    InstallRevokePostParserHook();
+-    InstallRevokeBranchHooks();
+-    InstallRevokeHandlerHook();
+-    InstallRevokeDispatchInitHook();
+-    InstallRevokeMessageSubmitHook();
+-    InstallPbMessageParserHooks();
+-    InstallDbAddMessageHook();
+-    InstallRawSyncMsgProcessorHook();
+     InstallSyncBatchProcessorHook();
+-    // Read-only observation boundary for SendMsgRequestNew.  This does not
+-    // call the sender or enqueue a request; it only records native strings
+-    // when another code path invokes the copy/serialization helper.
+-    InstallSendMsgRequestObserverHook();
+-    InstallSendMsgElementObserverHook();
+-    InstallUnifiedSendMessageObserverHook();
+-    InstallForwardSourceObserverHook();
+-    InstallAppMsgSubmitObserverHook();
+-    // Passive network-manager capture on the generic CGI dispatcher: fires on
+-    // any network action after login, so SendAppMsg has a live manager without
+-    // requiring a manual card send to hit the sendappmsg-specific F120 path.
+     InstallTaskDispatchObserverHook();
+     WeixinSend::InstallFileCdnHooks();
+-    // Read-only contact response parser observation.  This populates the
+-    // bounded contact cache from WeChat's own response objects, so /GetContact
+-    // does not need to wake or access an idle SQLite connection.
+-    InstallContactResponseParserHook();
+-    InstallContactStartupVectorHook();
+-    InstallContactListBuildHook();
+-    InstallContactSessionInfoHook();
+-    InstallContactPipelineHook();
+-    InstallContactRecordParserHook();
+-    InstallContactSyncSourceHook();
+-    InstallContactSyncCallbackHook();
+-    // ABI was rechecked against sub_1826C6C10: the second argument is the
+-    // caller-owned vector pointer, not an integer mode.  The corrected hook
+-    // observes the 1080-byte contact-record list without calling WeChat code.
+-    InstallContactManagerListHook();
+-    InstallContactListSourceHook();
+-    InstallContactResponseBatchHook();
+-    InstallContactResponseSplitHook();
+-    InstallContactGeneralQueryHook();
+-    InstallContactDetailHook();
+-    InstallContactDetailRecordHook();
+     InstallSqliteApiHooks();
+-    // Message/database hooks remain disabled until the login-time memory
+-    // regression is isolated.
+-    // SQLite API patching is disabled for now.  Calling the 4.1.10.27
+-    // internal routines from our injected callbacks caused unbounded memory
+-    // growth during login; contact access must be implemented through a
+-    // queued operation on WeChat's own database thread instead.
++
++    // 4.1.10.27 exploratory/diagnostic hooks remain disabled until re-ported
++    // to 4.2.1.11.
++    // InstallProfileFieldHook();
++    // InstallProfileContainerHooks();
++    // InstallMessageParserHook();
++    // InstallRevokePostParserHook();
++    // InstallRevokeBranchHooks();
++    // InstallRevokeHandlerHook();
++    // InstallRevokeDispatchInitHook();
++    // InstallRevokeMessageSubmitHook();
++    // InstallPbMessageParserHooks();
++    // InstallDbAddMessageHook();
++    // InstallRawSyncMsgProcessorHook();
++    // InstallSendMsgRequestObserverHook();
++    // InstallSendMsgElementObserverHook();
++    // InstallUnifiedSendMessageObserverHook();
++    // InstallForwardSourceObserverHook();
++    // InstallAppMsgSubmitObserverHook();
++    // InstallContactResponseParserHook();
++    // InstallContactStartupVectorHook();
++    // InstallContactListBuildHook();
++    // InstallContactSessionInfoHook();
++    // InstallContactPipelineHook();
++    // InstallContactRecordParserHook();
++    // InstallContactSyncSourceHook();
++    // InstallContactSyncCallbackHook();
++    // InstallContactManagerListHook();
++    // InstallContactListSourceHook();
++    // InstallContactResponseBatchHook();
++    // InstallContactResponseSplitHook();
++    // InstallContactGeneralQueryHook();
++    // InstallContactDetailHook();
++    // InstallContactDetailRecordHook();
+ 
+ #ifdef _DEBUG
+-    //xLog 日志
+-    Hook_Call(WeixinDll_Offset(0x108678), 5, hook::MyCallHandler_xLog);
++    // Hook_Call(WeixinDll_Offset(0x108678), 5, hook::MyCallHandler_xLog);
+ #endif
+     
+ 
+diff --git a/src/wx_send.cpp b/src/wx_send.cpp
+index 7c1fe4b..ce5e4c5 100644
+--- a/src/wx_send.cpp
++++ b/src/wx_send.cpp
+@@ -12,6 +12,7 @@
+ #include <filesystem>
+ #include <memory>
+ #include <mutex>
++#include <deque>
+ #include <unordered_map>
+ #include <unordered_set>
+ #include "MinHook.h"
+@@ -251,261 +252,751 @@ namespace WeixinSend
+ 
+ 
+ 
+-    void BuildSendParam1_sub(uint64_t* msgBuf, const std::string& wxid, const std::string& imgPath)
+-    {
+-        uint64_t filesize = 文件_取大小(imgPath);
+-        std::string guid = GenGuidString();
++    namespace {
++        struct WeixinSharedPair {
++            uint64_t obj;
++            uint64_t ctrl;
++        };
+ 
+-        msgBuf[0] = (uintptr_t)g_hWeixinDll + offset::img_msg_vtbl;
+-        msgBuf[1] = 0x200000006;
+-        msgBuf[2] = (uintptr_t)g_hWeixinDll + offset::img_msg_vtb2;
++        struct alignas(16) WeixinRawString {
++            union {
++                char inline_buf[16];
++                const char* heap_buf;
++            };
++            uint64_t len;
++            uint64_t cap;
++        };
+ 
++        struct alignas(16) WeixinRawWString {
++            union {
++                wchar_t inline_buf[8];
++                const wchar_t* heap_buf;
++            };
++            uint64_t len;
++            uint64_t cap;
++        };
+ 
+-        *(uint64_t*)(msgBuf + 0x40 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x60 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x80 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0xA0 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0xA8 / 8) = 0x0000000100000000;
+-        *(uint64_t*)(msgBuf + 0xB0 / 8) = 0x0000000700000000;
++        bool Utf8ToWideLocal(const std::string& utf8, std::wstring& out)
++        {
++            if (utf8.empty()) return false;
++            const int n = MultiByteToWideChar(
++                CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
++            if (n <= 0) return false;
++            out.resize(static_cast<size_t>(n));
++            return MultiByteToWideChar(
++                CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), out.data(), n) == n;
++        }
+ 
+-        // === wxid ===
+-        SetWeixinString((WeixinString*)(msgBuf + 0xC0 / 8), wxid);
+-        *(uint64_t*)(msgBuf + 0xD0 / 8) = wxid.size();
+-        *(uint64_t*)(msgBuf + 0xD8 / 8) = CalcWxCapacity(wxid.size());
++        // Assign into a WeChat-owned std::string slot via Weixin.dll's own
++        // operator= (offset::weixin_str_assign), so WeChat's CRT allocates and
++        // later frees any heap buffer >= 16 bytes safely.
++        void AssignWeixinStr(uintptr_t base, void* dst, const std::string& src)
++        {
++            WeixinRawString tmp{};
++            if (src.size() < 16) {
++                if (!src.empty())
++                    std::memcpy(tmp.inline_buf, src.data(), src.size());
++                tmp.inline_buf[src.size()] = '\0';
++                tmp.cap = 15;
++            } else {
++                tmp.heap_buf = src.c_str();
++                tmp.cap = src.size();
++            }
++            tmp.len = src.size();
+ 
+-        //文件类型 3= png图片   47 = gif
+-        *(uint64_t*)(msgBuf + 0xE8 / 8) = 3;        
++            using AssignFn = void*(__fastcall*)(void* dst, const void* src);
++            reinterpret_cast<AssignFn>(base + offset::weixin_str_assign)(dst, &tmp);
++        }
+ 
++        void AssignWeixinWStr(uintptr_t base, void* dst, const std::wstring& src)
++        {
++            WeixinRawWString tmp{};
++            if (src.size() < 8) {
++                if (!src.empty())
++                    std::memcpy(tmp.inline_buf, src.data(), src.size() * sizeof(wchar_t));
++                tmp.inline_buf[src.size()] = L'\0';
++                tmp.cap = 7;
++            } else {
++                tmp.heap_buf = src.c_str();
++                tmp.cap = src.size();
++            }
++            tmp.len = src.size();
+ 
+-        // === 图片路径 ===
+-        SetWeixinStringU((WeixinStringUnicode*)(msgBuf + 0xF0 / 8), imgPath);
+-        *(uint64_t*)(msgBuf + 0x100 / 8) = imgPath.size(); // 图片路径长度
+-        *(uint64_t*)(msgBuf + 0x108 / 8) = CalcWxCapacity(imgPath.size());
++            using AssignWFn = void*(__fastcall*)(void* dst, const void* src);
++            reinterpret_cast<AssignWFn>(base + offset::weixin_wstr_assign)(dst, &tmp);
++        }
+ 
++        void ReleaseWeixinShared(WeixinSharedPair& sp)
++        {
++            if (!sp.ctrl) {
++                sp.obj = 0;
++                return;
++            }
++            volatile LONG* strong = reinterpret_cast<volatile LONG*>(sp.ctrl + 8);
++            if (InterlockedDecrement(strong) == 0) {
++                void** vtbl = *reinterpret_cast<void***>(sp.ctrl);
++                reinterpret_cast<void(__fastcall*)(uint64_t)>(vtbl[0])(sp.ctrl);
++                volatile LONG* weak = reinterpret_cast<volatile LONG*>(sp.ctrl + 12);
++                if (InterlockedDecrement(weak) == 0) {
++                    vtbl = *reinterpret_cast<void***>(sp.ctrl);
++                    reinterpret_cast<void(__fastcall*)(uint64_t)>(vtbl[1])(sp.ctrl);
++                }
++            }
++            sp.obj = 0;
++            sp.ctrl = 0;
++        }
+ 
+-        *(uint64_t*)(msgBuf + 0x130 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x150 / 8) = 7;
+-        *(uint64_t*)(msgBuf + 0x170 / 8) = 0xF;
++        struct SendCrashInfo {
++            uint64_t code;
++            uint64_t ripRva;
++            uint64_t faultAddr;
++        };
+ 
+-        //0x178 = filename
+-		//0x188 & 0x190= filename length & capacity
++        int CaptureSendCrash(EXCEPTION_POINTERS* ep, uintptr_t base, SendCrashInfo* out)
++        {
++            if (ep && ep->ExceptionRecord && out) {
++                out->code = ep->ExceptionRecord->ExceptionCode;
++                const uintptr_t addr = reinterpret_cast<uintptr_t>(ep->ExceptionRecord->ExceptionAddress);
++                out->ripRva = (base && addr >= base) ? (addr - base) : addr;
++                out->faultAddr = (ep->ExceptionRecord->NumberParameters >= 2)
++                    ? ep->ExceptionRecord->ExceptionInformation[1] : 0;
++            }
++            return EXCEPTION_EXECUTE_HANDLER;
++        }
+ 
+-        *(uint64_t*)(msgBuf + 0x198 / 8) = filesize;         //图片大小
+-        *(uint64_t*)(msgBuf + 0x1B8 / 8) = 0xF;
++        void SetSendDiagReport(const char* stage, uintptr_t accObj, uintptr_t svcObj,
++                               uintptr_t sendMgrObj, uintptr_t msgObj, uintptr_t msgCtrl)
++        {
++            snprintf(g_SendContentObserveReport, sizeof(g_SendContentObserveReport),
++                     "stage=%s acc=%llx svc=%llx mgr=%llx msg=%llx ctrl=%llx",
++                     stage ? stage : "",
++                     static_cast<unsigned long long>(accObj),
++                     static_cast<unsigned long long>(svcObj),
++                     static_cast<unsigned long long>(sendMgrObj),
++                     static_cast<unsigned long long>(msgObj),
++                     static_cast<unsigned long long>(msgCtrl));
++        }
++
++        struct WxStdFunc64 {
++            uint64_t storage[7];
++            uintptr_t impl;
++        };
++        static_assert(sizeof(WxStdFunc64) == 0x40, "WxStdFunc64 size mismatch");
++
++        struct WxCoOptions {
++            char nameBuf[16];
++            uint64_t nameLen;
++            uint64_t nameCap;
++            void* scheduler;
++            void* fiberPool;
++            uint64_t reserved;
++            int32_t limit;
++            uint32_t pad;
++        };
++        static_assert(sizeof(WxCoOptions) == 0x40, "WxCoOptions size mismatch");
++
++        struct CoSendJob {
++            volatile LONG refs;
++            volatile LONG doneSignaled;
++            uintptr_t base;
++            WeixinSharedPair sendMgr;
++            WeixinSharedPair msgSp;
++            HANDLE doneEvent;
++            uint64_t outBuf[16];
++            bool ok;
++            bool hasCrash;
++            SendCrashInfo crash;
++            const char* failStage;
++            uint64_t out0;
++            uint64_t out1;
++            char errMsg[96];
++        };
+ 
+-        *(uint64_t*)(msgBuf + 0x668 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x688 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x6B0 / 8) = 0xF;
+-        SetWeixinString((WeixinString*)(msgBuf + 0x6B8 / 8), guid);
+-        *(uint64_t*)(msgBuf + 0x6C8 / 8) = guid.size();      // length = 36
+-        *(uint64_t*)(msgBuf + 0x6D0 / 8) = CalcWxCapacity(guid.size());
++        enum class CoQueueKind {
++            LaunchSendJob,
++            RunWxTask
++        };
+ 
++        struct CoQueueItem {
++            CoQueueKind kind;
++            CoSendJob* job;
++            WxStdFunc64 fn;
++        };
+ 
+-        *(uint64_t*)(msgBuf + 0x6F0 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x710 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x738 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x760 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x780 / 8) = 0xF;
+-        *(uint64_t*)(msgBuf + 0x7A0 / 8) = 0xF;
+-    }
++        INIT_ONCE g_CoInitOnce = INIT_ONCE_STATIC_INIT;
++        CRITICAL_SECTION g_CoCs{};
++        HANDLE g_CoWakeEvent = nullptr;
++        HANDLE g_CoWorkerThread = nullptr;
++        std::deque<CoQueueItem> g_CoQueue;
++        bool g_CoInitialized = false;
+ 
+-    void BuildSendParam2_Image(uint64_t* out)
+-    {
+-        // 获取 Weixin.dll 模块句柄
+-        uintptr_t hModule = (uintptr_t)GetModuleHandleA("Weixin.dll");
+-
+-        uint64_t globalValue = *(uint64_t*)(hModule + offset::param2);
+-
+-
+-        WeixinCall create = (WeixinCall)(hModule + offset::create_param2);
+-
+-        // 第一个分配: 16字节 (不是 0x10 * 8 = 128字节!)
+-        uint64_t* buf = (uint64_t*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 0x10);
+-
+-        // 分配三个 64 字节的结构
+-        auto p2 = (UnknownBlock*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 64);
+-        auto p3 = (UnknownBlock*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 64);
+-        auto p4 = (UnknownBlock*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 64);
+-
+-        p2->vtable = hModule + offset::param2_1;
+-        p2->temp[0] = 0;
+-        p2->temp[1] = 0;
+-        p2->temp[2] = 0;
+-        p2->temp[3] = 0;
+-        p2->temp[4] = 0;
+-        p2->temp[5] = 0;
+-        p2->self = (uint64_t)p2;
+-
+-        p3->vtable = hModule + offset::param2_2;
+-        p3->temp[0] = 0;
+-        p3->temp[1] = 0;
+-        p3->temp[2] = 0;
+-        p3->temp[3] = 0;
+-        p3->temp[4] = 0;
+-        p3->temp[5] = 0;
+-        p3->self = (uint64_t)p3;
+-
+-        p4->vtable = hModule + offset::param2_3;
+-        p4->temp[0] = 0;
+-        p4->temp[1] = 0;
+-        p4->temp[2] = 0;
+-        p4->temp[3] = 0;
+-        p4->temp[4] = 0;
+-        p4->temp[5] = 0;
+-        p4->self = (uint64_t)p4;
+-
+-        // 调用子函数，参数顺序根据汇编确定
+-        // rcx = out, rdx = p4, r8 = p3, r9 = p2, [rsp+0x30] = buf, [rsp+0x38] = globalValue
+-        create(
+-            (uint64_t)out,      // arg1
+-            (uint64_t)p2,       // arg2
+-            (uint64_t)p3,       // arg3
+-            (uint64_t)p4,       // arg4
+-            (uint64_t)buf,      // arg5
+-            globalValue         // arg6 - 从 Weixin.dll+0x8E4C758 读取的值
+-        );
+-    }
++        void ReleaseSendJob(CoSendJob* job)
++        {
++            if (!job) {
++                return;
++            }
++            if (InterlockedDecrement(&job->refs) == 0) {
++                ReleaseWeixinShared(job->sendMgr);
++                ReleaseWeixinShared(job->msgSp);
++                if (job->doneEvent) {
++                    CloseHandle(job->doneEvent);
++                    job->doneEvent = nullptr;
++                }
++                delete job;
++            }
++        }
+ 
+-    InnerStruct2* BuildSendParam1(uint64_t msgStruct)
+-    {
+-        // 获取 Weixin.dll 模块句柄
+-        uintptr_t hModule = (uintptr_t)GetModuleHandleA("Weixin.dll");
+-
+-        // 分配第一个结构: 0x20 (32字节)
+-        InnerStruct1* struct1 = (InnerStruct1*)HeapAlloc(GetProcessHeap(), 8, 0x20);
+-        if (!struct1)
+-            return nullptr;
+-
+-        // 初始化第一个结构
+-        struct1->ptr1 = (void*)(msgStruct + 0x10);  // 指向消息结构的 +0x10 偏移
+-        struct1->ptr2 = (void*)(msgStruct); 
+-        struct1->ptr3 = nullptr;
+-        struct1->count = 0;
+-
+-        // 分配第二个结构: 0x28 (40字节)
+-        InnerStruct2* struct2 = (InnerStruct2*)HeapAlloc(GetProcessHeap(), 8, 0x28);
+-        if (!struct2) {
+-            HeapFree(GetProcessHeap(), 0, struct1);
+-            return nullptr;
+-        }
+-
+-        // 初始化第二个结构
+-        struct2->vtable = (void*)(hModule + offset::param1_vtable);  // vtable 指针
+-        struct2->ptr1 = struct1;                           // 指向第一个结构
+-        struct2->data1 = (uint64_t)struct1 + 0x10;               // 重复指针
+-        struct2->data2 = (uint64_t)struct1 + 0x10;               // 重复指针
+-        struct2->field1 = 1;                                 // 标志位 = 1
+-
+-        // 返回第二个结构
+-        return struct2;
+-    }
++        void CompleteCoSendJob(CoSendJob* job, bool ok, const char* failStage)
++        {
++            if (!job) {
++                return;
++            }
++            if (InterlockedExchange(&job->doneSignaled, 1) == 0) {
++                job->ok = ok;
++                if (failStage) {
++                    job->failStage = failStage;
++                }
++                if (job->doneEvent) {
++                    SetEvent(job->doneEvent);
++                }
++            }
++        }
+ 
+-    bool SendImage(const std::string& wxid, const std::string& imgPath)
+-    {
+-        if (wxid.empty() || imgPath.empty() || !GetModuleHandleA("Weixin.dll"))
+-            return false;
+-        const uint64_t filesize = 文件_取大小(imgPath);
+-        if (filesize == 0)
+-            return false;
+-        uintptr_t WeixinDLL_baseAddr = GetWeixinDllBase();
++        void MoveWxStdFunc(WxStdFunc64* dst, WxStdFunc64* src)
++        {
++            std::memset(dst, 0, sizeof(*dst));
++            if (!src || !src->impl) {
++                return;
++            }
++            if (src->impl == reinterpret_cast<uintptr_t>(src->storage)) {
++                void** vtbl = *reinterpret_cast<void***>(src->impl);
++                auto moveFn = reinterpret_cast<uintptr_t(__fastcall*)(uintptr_t, void*)>(vtbl[1]);
++                dst->impl = moveFn(src->impl, dst->storage);
++                auto delFn = reinterpret_cast<void(__fastcall*)(uintptr_t, bool)>(vtbl[4]);
++                delFn(src->impl, false);
++            } else {
++                dst->impl = src->impl;
++            }
++            src->impl = 0;
++        }
+ 
+-        uint64_t* msgStruct = (uint64_t*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 0x7C0);
+-        if (!msgStruct) {
+-            return false;
++        void DestroyWxStdFunc(WxStdFunc64* fn)
++        {
++            if (!fn || !fn->impl) {
++                return;
++            }
++            void** vtbl = *reinterpret_cast<void***>(fn->impl);
++            auto delFn = reinterpret_cast<void(__fastcall*)(uintptr_t, bool)>(vtbl[4]);
++            const bool heapAllocated = (fn->impl != reinterpret_cast<uintptr_t>(fn->storage));
++            delFn(fn->impl, heapAllocated);
++            fn->impl = 0;
+         }
+ 
+-        BuildSendParam1_sub(msgStruct, wxid, imgPath);
++        void CoWorkerEnqueueTask(WxStdFunc64* pFunc)
++        {
++            if (!pFunc || !pFunc->impl) {
++                return;
++            }
++            CoQueueItem item{};
++            item.kind = CoQueueKind::RunWxTask;
++            MoveWxStdFunc(&item.fn, pFunc);
++            if (!g_CoInitialized) {
++                DestroyWxStdFunc(&item.fn);
++                return;
++            }
++            EnterCriticalSection(&g_CoCs);
++            g_CoQueue.push_back(item);
++            LeaveCriticalSection(&g_CoCs);
++            if (g_CoWakeEvent) {
++                SetEvent(g_CoWakeEvent);
++            }
++        }
+ 
+-        uint64_t* struct2 = (uint64_t*)BuildSendParam1((uint64_t)msgStruct);
+-        if (!struct2)
+-            return false;
++        void __fastcall CoSchedulerPost(void* /*self*/, WxStdFunc64* pFunc)
++        {
++            CoWorkerEnqueueTask(pFunc);
++        }
+ 
++        uint64_t __fastcall CoSchedulerCancel(void* /*self*/, uint32_t /*errOrDelay*/, WxStdFunc64* pFunc)
++        {
++            CoWorkerEnqueueTask(pFunc);
++            return 0;
++        }
+ 
+-        uint64_t* paramStruct = (uint64_t*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 0xE8);
+-        if (!paramStruct)
+-            return false;
++        void* g_WxCoSchedulerVtbl[4] = {
++            nullptr,
++            reinterpret_cast<void*>(&CoSchedulerPost),
++            reinterpret_cast<void*>(&CoSchedulerCancel),
++            nullptr
++        };
++        void* g_WxCoScheduler = g_WxCoSchedulerVtbl;
+ 
+-        WeixinCall send_message = (WeixinCall)(WeixinDLL_baseAddr + offset::send_message);
+-        if (!send_message)
+-            return false;
+-        // Guard the native construction/send: a layout mismatch faults inside
+-        // Weixin rather than corrupting the caller, so translate any access
+-        // violation into a false result instead of terminating the host.
+-        __try {
+-            BuildSendParam2_Image(paramStruct);
+-            send_message((uint64_t)struct2, (uint64_t)paramStruct);
+-        } __except (EXCEPTION_EXECUTE_HANDLER) {
+-            return false;
+-        }
+-        return true;
+-    }
++        void CallSendMgrSEH(CoSendJob* job)
++        {
++            using SendFn = void(__fastcall*)(uint64_t sendMgrObj, uint64_t* out, const WeixinSharedPair* sp);
++            WeixinSharedPair msgArg = job->msgSp;
++            if (msgArg.ctrl) {
++                InterlockedIncrement(reinterpret_cast<volatile LONG*>(msgArg.ctrl + 8));
++            }
++            __try {
++                reinterpret_cast<SendFn>(job->base + offset::send_mgr_send)(
++                    job->sendMgr.obj, job->outBuf, &msgArg);
++                // SendResult layout verified in Weixin.dll 4.2.1.11 (0x1806CE4CF / 0x181714771):
++                //   +0x00 (outBuf[0]): int64_t code (0 = ok)
++                //   +0x08 (outBuf[1..4]): std::string errMsg (len=outBuf[3], cap=outBuf[4])
++                //   +0x28 (outBuf[5..6]): WeixinSharedPair (obj=outBuf[5], ctrl=outBuf[6])
++                const int64_t errCode = static_cast<int64_t>(job->outBuf[0]);
++                const uint64_t errLen = job->outBuf[3];
++                const uint64_t errCap = job->outBuf[4];
++                const char* errPtr = (errCap >= 0x10)
++                    ? reinterpret_cast<const char*>(job->outBuf[1])
++                    : reinterpret_cast<const char*>(&job->outBuf[1]);
++                job->errMsg[0] = '\0';
++                if (errLen > 0 && errLen < 4096 && errPtr) {
++                    const size_t copyLen = errLen < (sizeof(job->errMsg) - 1)
++                        ? static_cast<size_t>(errLen)
++                        : (sizeof(job->errMsg) - 1);
++                    std::memcpy(job->errMsg, errPtr, copyLen);
++                    job->errMsg[copyLen] = '\0';
++                }
++                job->out0 = static_cast<uint64_t>(errCode);
++                job->out1 = errLen;
++
++                WeixinSharedPair resSp{
++                    static_cast<uintptr_t>(job->outBuf[5]),
++                    static_cast<uintptr_t>(job->outBuf[6])
++                };
++                ReleaseWeixinShared(resSp);
++
++                if (errCap >= 0x10 && job->outBuf[1] != 0) {
++                    uintptr_t ptr = static_cast<uintptr_t>(job->outBuf[1]);
++                    uint64_t sz = errCap + 1;
++                    if (sz >= 0x1000) {
++                        ptr = *reinterpret_cast<const uintptr_t*>(ptr - 8);
++                        sz = errCap + 0x28;
++                    }
++                    using FreeMemFn = void(__fastcall*)(uintptr_t ptr, uint64_t size);
++                    reinterpret_cast<FreeMemFn>(job->base + offset::free_weixin_mem)(ptr, sz);
++                }
++                std::memset(job->outBuf, 0, sizeof(job->outBuf));
+ 
++                if (errCode == 0) {
++                    job->ok = true;
++                } else {
++                    job->ok = false;
++                    job->failStage = "d_send_errcode";
++                }
++            } __except (CaptureSendCrash(GetExceptionInformation(), job->base, &job->crash)) {
++                job->hasCrash = true;
++                job->failStage = "d_coro_send";
++                job->ok = false;
++            }
++        }
+ 
++        void __fastcall SendCoroutineEntry(void* ctx)
++        {
++            auto* job = reinterpret_cast<CoSendJob*>(ctx);
++            if (!job) {
++                return;
++            }
++            CallSendMgrSEH(job);
++            ReleaseWeixinShared(job->sendMgr);
++            ReleaseWeixinShared(job->msgSp);
++            CompleteCoSendJob(job, job->ok, job->failStage);
++            ReleaseSendJob(job);
++        }
+ 
+-    void BuildTextMessage(uint64_t* ptr, const std::string& text, const std::string& wxid,
+-                          const std::string& atlist)
+-    {
+-        uintptr_t base = GetWeixinDllBase();
++        void CreateAndStartSendCoroutineSEH(CoSendJob* job, SendCrashInfo* outCrash, const char** outFailStage, bool* outStarted)
++        {
++            *outStarted = false;
++            WeixinSharedPair coPair{};
++            WxCoOptions opts{};
++            opts.nameCap = 0xF;
++            opts.scheduler = &g_WxCoScheduler;
++            opts.fiberPool = nullptr;
++            opts.limit = -1;
++
++            using CoroCreateFn = WeixinSharedPair*(__fastcall*)(
++                WeixinSharedPair* out,
++                void(*entry)(void*),
++                void* ctx,
++                void(*cleanup)(void*),
++                const WxCoOptions* opts);
++            using CoroStartFn = void(__fastcall*)(WeixinSharedPair* coPair, void* resumeArg);
++
++            const char* stage = "d_coro_create";
++            __try {
++                reinterpret_cast<CoroCreateFn>(job->base + offset::coroutine_create)(
++                    &coPair, &SendCoroutineEntry, job, nullptr, &opts);
++                if (!coPair.obj) {
++                    *outFailStage = stage;
++                    ReleaseWeixinShared(coPair);
++                    return;
++                }
++                stage = "d_coro_start";
++                reinterpret_cast<CoroStartFn>(job->base + offset::coroutine_start)(&coPair, nullptr);
++                ReleaseWeixinShared(coPair);
++                *outStarted = true;
++            } __except (CaptureSendCrash(GetExceptionInformation(), job->base, outCrash)) {
++                *outFailStage = stage;
++                *outStarted = false;
++            }
++        }
+ 
+-        // 对齐原始布局
+-        ptr[0] = base + offset::txt_message_vtbl;
+-        ptr[1] = 0x200000005LL;
++        void RunWxTaskSEH(WxStdFunc64* fn)
++        {
++            if (!fn || !fn->impl) {
++                return;
++            }
++            __try {
++                void** vtbl = *reinterpret_cast<void***>(fn->impl);
++                auto callFn = reinterpret_cast<void(__fastcall*)(uintptr_t)>(vtbl[2]);
++                callFn(fn->impl);
++            } __except (EXCEPTION_EXECUTE_HANDLER) {
++            }
++            __try {
++                DestroyWxStdFunc(fn);
++            } __except (EXCEPTION_EXECUTE_HANDLER) {
++                fn->impl = 0;
++            }
++        }
+ 
++        DWORD WINAPI CoWorkerProc(LPVOID /*param*/)
++        {
++            for (;;) {
++                WaitForSingleObject(g_CoWakeEvent, INFINITE);
++                for (;;) {
++                    CoQueueItem item{};
++                    bool hasItem = false;
++                    EnterCriticalSection(&g_CoCs);
++                    if (!g_CoQueue.empty()) {
++                        item = g_CoQueue.front();
++                        g_CoQueue.pop_front();
++                        hasItem = true;
++                    }
++                    LeaveCriticalSection(&g_CoCs);
++                    if (!hasItem) {
++                        break;
++                    }
++                    if (item.kind == CoQueueKind::LaunchSendJob) {
++                        SendCrashInfo launchCrash{};
++                        const char* failStage = nullptr;
++                        bool started = false;
++                        CreateAndStartSendCoroutineSEH(item.job, &launchCrash, &failStage, &started);
++                        if (!started) {
++                            if (launchCrash.code != 0) {
++                                item.job->hasCrash = true;
++                                item.job->crash = launchCrash;
++                            }
++                            CompleteCoSendJob(item.job, false, failStage ? failStage : "d_coro_launch");
++                            ReleaseSendJob(item.job);
++                        }
++                    } else if (item.kind == CoQueueKind::RunWxTask) {
++                        RunWxTaskSEH(&item.fn);
++                    }
++                }
++            }
++            return 0;
++        }
+ 
+-        WeixinCall init_text_st = (WeixinCall)(base + offset::txt_message_ctr);
++        BOOL CALLBACK InitCoWorkerOnce(PINIT_ONCE /*initOnce*/, PVOID /*param*/, PVOID* /*ctx*/)
++        {
++            InitializeCriticalSection(&g_CoCs);
++            g_CoWakeEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
++            if (g_CoWakeEvent) {
++                g_CoWorkerThread = CreateThread(nullptr, 0, CoWorkerProc, nullptr, 0, nullptr);
++                if (g_CoWorkerThread) {
++                    g_CoInitialized = true;
++                    return TRUE;
++                }
++            }
++            return FALSE;
++        }
+ 
+-        TextMessage* msg = reinterpret_cast<TextMessage*>(ptr + 2);
+-        init_text_st(reinterpret_cast<uint64_t>(msg));
++        bool EnsureCoWorkerStarted()
++        {
++            return InitOnceExecuteOnce(&g_CoInitOnce, InitCoWorkerOnce, nullptr, nullptr) != FALSE && g_CoInitialized;
++        }
+ 
+-        SetWeixinString(&msg->receiver, wxid);
+-        SetWeixinString(&msg->content, text);
+-        if (!atlist.empty()) SetWeixinString(&msg->atlist, atlist);
+-        msg->msg_len = text.length();
+-        msg->type = 1;
+-    }
++        bool DispatchViaSendMgr(uintptr_t base, const WeixinSharedPair& msgSp)
++        {
++            if (!msgSp.obj || !msgSp.ctrl) {
++                SetSendDiagReport("invalid_msgSp", 0, 0, 0, msgSp.obj, msgSp.ctrl);
++                return false;
++            }
++            WeixinSharedPair acc{};
++            WeixinSharedPair svcMgr{};
++            WeixinSharedPair sendMgr{};
++            const char* sub = "d_init";
++            SendCrashInfo crash{};
++            uintptr_t mgrBf8 = 0;
++            uintptr_t msgVtbl = 0;
++            uintptr_t mgrVtbl = 0;
++            __try {
++                using GetAccountFn = void(__fastcall*)(WeixinSharedPair* out);
++                using GetSubMgrFn = void(__fastcall*)(uint64_t self, WeixinSharedPair* out);
++
++                sub = "d_get_account";
++                SetSendDiagReport(sub, 0, 0, 0, msgSp.obj, msgSp.ctrl);
++                reinterpret_cast<GetAccountFn>(base + offset::get_account)(&acc);
++                SetSendDiagReport("d_after_account", acc.obj, acc.ctrl, 0, msgSp.obj, msgSp.ctrl);
++                if (!acc.obj) {
++                    ReleaseWeixinShared(acc);
++                    return false;
++                }
+ 
+-    void BuildSendParam2_Text(uint64_t* a1)
+-    {
+-        uintptr_t base = GetWeixinDllBase();
+-        WeixinCall Build_Send_TextImg_Pars2 = (WeixinCall)(base + offset::create_param2);
++                sub = "d_get_svcmgr";
++                SetSendDiagReport(sub, acc.obj, 0, 0, msgSp.obj, msgSp.ctrl);
++                reinterpret_cast<GetSubMgrFn>(base + offset::get_service_mgr)(acc.obj, &svcMgr);
++                SetSendDiagReport("d_after_svcmgr", acc.obj, svcMgr.obj, svcMgr.ctrl, msgSp.obj, msgSp.ctrl);
++                if (!svcMgr.obj) {
++                    ReleaseWeixinShared(svcMgr);
++                    ReleaseWeixinShared(acc);
++                    return false;
++                }
+ 
+-        uint64_t a2 = base + offset::param2_1;
+-        uint64_t a3 = base + offset::param2_2;
+-        uint64_t a4 = base + offset::param2_3;
++                sub = "d_get_sendmgr";
++                SetSendDiagReport(sub, acc.obj, svcMgr.obj, 0, msgSp.obj, msgSp.ctrl);
++                struct alignas(16) SendMgrLookupResult {
++                    uintptr_t obj;
++                    uintptr_t ctrl;
++                    uintptr_t extra;
++                    uint8_t found;
++                    uint8_t pad[7];
++                };
++                struct SendMgrTypeKey {
++                    uintptr_t vptr;
++                };
++                SendMgrTypeKey typeKey{ base + offset::send_mgr_type_vtbl };
++                SendMgrLookupResult lookupRes{};
++                using SvcLookupFn = void*(__fastcall*)(uint64_t svcObj, SendMgrLookupResult* outRes, const SendMgrTypeKey* key);
++                using CastSendMgrFn = void*(__fastcall*)(WeixinSharedPair* outSp, const SendMgrLookupResult* res);
++                using SvcCreateFn = void*(__fastcall*)(uint64_t svcObj, WeixinSharedPair* outSp, const SendMgrTypeKey* key);
++
++                reinterpret_cast<SvcLookupFn>(base + offset::svc_lookup_mgr)(svcMgr.obj, &lookupRes, &typeKey);
++                if (lookupRes.found == 1 && lookupRes.obj) {
++                    sub = "d_cast_sendmgr";
++                    SetSendDiagReport(sub, acc.obj, svcMgr.obj, lookupRes.obj, lookupRes.ctrl, msgSp.obj);
++                    reinterpret_cast<CastSendMgrFn>(base + offset::cast_send_mgr)(&sendMgr, &lookupRes);
++                } else {
++                    sub = "d_create_sendmgr";
++                    SetSendDiagReport(sub, acc.obj, svcMgr.obj, lookupRes.found, lookupRes.obj, msgSp.obj);
++                    reinterpret_cast<SvcCreateFn>(base + offset::svc_create_mgr)(svcMgr.obj, &sendMgr, &typeKey);
++                }
++                if (lookupRes.ctrl) {
++                    WeixinSharedPair tmp{ lookupRes.obj, lookupRes.ctrl };
++                    ReleaseWeixinShared(tmp);
++                }
++                SetSendDiagReport("d_after_sendmgr", acc.obj, svcMgr.obj, sendMgr.obj, msgSp.obj, msgSp.ctrl);
++                if (!sendMgr.obj) {
++                    ReleaseWeixinShared(sendMgr);
++                    ReleaseWeixinShared(svcMgr);
++                    ReleaseWeixinShared(acc);
++                    return false;
++                }
+ 
+-        uint64_t param2_addr = base + offset::param2;  
+-         
++                sub = "d_inspect_ptrs";
++                mgrVtbl = *reinterpret_cast<const uintptr_t*>(sendMgr.obj);
++                mgrBf8 = *reinterpret_cast<const uintptr_t*>(sendMgr.obj + 0xBF8);
++                msgVtbl = *reinterpret_cast<const uintptr_t*>(msgSp.obj);
++
++                if (!EnsureCoWorkerStarted()) {
++                    SetSendDiagReport("d_coworker_init_fail", acc.obj, svcMgr.obj, sendMgr.obj, msgSp.obj, msgSp.ctrl);
++                    ReleaseWeixinShared(sendMgr);
++                    ReleaseWeixinShared(svcMgr);
++                    ReleaseWeixinShared(acc);
++                    return false;
++                }
+ 
+-        uint64_t* buf = HeapAlloc_mb<uint64_t>(16);
++                HANDLE doneEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
++                if (!doneEvent) {
++                    SetSendDiagReport("d_event_fail", acc.obj, svcMgr.obj, sendMgr.obj, msgSp.obj, msgSp.ctrl);
++                    ReleaseWeixinShared(sendMgr);
++                    ReleaseWeixinShared(svcMgr);
++                    ReleaseWeixinShared(acc);
++                    return false;
++                }
+ 
++                const uintptr_t sendMgrObj = sendMgr.obj;
++                const uintptr_t msgObj = msgSp.obj;
++                auto* job = new CoSendJob{};
++                job->refs = 2;
++                job->doneSignaled = 0;
++                job->base = base;
++                job->sendMgr = sendMgr;
++                sendMgr = {};
++                job->msgSp = msgSp;
++                if (job->msgSp.ctrl) {
++                    InterlockedIncrement(reinterpret_cast<volatile LONG*>(job->msgSp.ctrl + 8));
++                }
++                job->doneEvent = doneEvent;
++
++                sub = "d_send_call";
++                SetSendDiagReport(sub, acc.obj, svcMgr.obj, sendMgrObj, msgObj, msgSp.ctrl);
++
++                CoQueueItem item{};
++                item.kind = CoQueueKind::LaunchSendJob;
++                item.job = job;
++                EnterCriticalSection(&g_CoCs);
++                g_CoQueue.push_back(item);
++                LeaveCriticalSection(&g_CoCs);
++                SetEvent(g_CoWakeEvent);
++
++                const DWORD waitRc = WaitForSingleObject(doneEvent, 15000);
++                if (waitRc == WAIT_TIMEOUT) {
++                    snprintf(g_SendContentObserveReport, sizeof(g_SendContentObserveReport),
++                             "stage=d_coro_timeout mgr=%llx mv=%llx bf8=%llx msg=%llx msgv=%llx",
++                             static_cast<unsigned long long>(sendMgrObj),
++                             static_cast<unsigned long long>(mgrVtbl >= base ? (mgrVtbl - base) : mgrVtbl),
++                             static_cast<unsigned long long>(mgrBf8),
++                             static_cast<unsigned long long>(msgObj),
++                             static_cast<unsigned long long>(msgVtbl >= base ? (msgVtbl - base) : msgVtbl));
++                    ReleaseSendJob(job);
++                    ReleaseWeixinShared(svcMgr);
++                    ReleaseWeixinShared(acc);
++                    return false;
++                }
+ 
+-        auto p2 = (UnknownBlock*)HeapAlloc_mb<uint64_t>(64);
+-        auto p3 = (UnknownBlock*)HeapAlloc_mb<uint64_t>(64);
+-        auto p4 = (UnknownBlock*)HeapAlloc_mb<uint64_t>(64);
++                const bool ok = job->ok;
++                const bool hasCrash = job->hasCrash;
++                const SendCrashInfo jobCrash = job->crash;
++                const char* failStage = job->failStage;
++                const uint64_t out0 = job->out0;
++                const uint64_t out1 = job->out1;
++                char errMsg[96]{};
++                std::memcpy(errMsg, job->errMsg, sizeof(errMsg));
++                errMsg[sizeof(errMsg) - 1] = '\0';
++                ReleaseSendJob(job);
++
++                if (ok) {
++                    sub = "d_after_send";
++                    SetSendDiagReport(sub, acc.obj, svcMgr.obj, sendMgrObj, out0, out1);
++                } else if (hasCrash) {
++                    snprintf(g_SendContentObserveReport, sizeof(g_SendContentObserveReport),
++                             "stage=%s code=%llx rip=%llx fa=%llx mgr=%llx mv=%llx bf8=%llx msg=%llx msgv=%llx",
++                             failStage ? failStage : "d_coro_crash",
++                             static_cast<unsigned long long>(jobCrash.code),
++                             static_cast<unsigned long long>(jobCrash.ripRva),
++                             static_cast<unsigned long long>(jobCrash.faultAddr),
++                             static_cast<unsigned long long>(sendMgrObj),
++                             static_cast<unsigned long long>(mgrVtbl >= base ? (mgrVtbl - base) : mgrVtbl),
++                             static_cast<unsigned long long>(mgrBf8),
++                             static_cast<unsigned long long>(msgObj),
++                             static_cast<unsigned long long>(msgVtbl >= base ? (msgVtbl - base) : msgVtbl));
++                } else {
++                    snprintf(g_SendContentObserveReport, sizeof(g_SendContentObserveReport),
++                             "stage=%s code=%lld msglen=%llu errmsg=%s mgr=%llx msg=%llx",
++                             failStage ? failStage : "d_coro_fail",
++                             static_cast<long long>(out0),
++                             static_cast<unsigned long long>(out1),
++                             errMsg,
++                             static_cast<unsigned long long>(sendMgrObj),
++                             static_cast<unsigned long long>(msgObj));
++                }
++                ReleaseWeixinShared(svcMgr);
++                ReleaseWeixinShared(acc);
++                return ok;
++            } __except (CaptureSendCrash(GetExceptionInformation(), base, &crash)) {
++                snprintf(g_SendContentObserveReport, sizeof(g_SendContentObserveReport),
++                         "stage=%s code=%llx rip=%llx fa=%llx mgr=%llx mv=%llx bf8=%llx msg=%llx msgv=%llx",
++                         sub ? sub : "",
++                         static_cast<unsigned long long>(crash.code),
++                         static_cast<unsigned long long>(crash.ripRva),
++                         static_cast<unsigned long long>(crash.faultAddr),
++                         static_cast<unsigned long long>(sendMgr.obj),
++                         static_cast<unsigned long long>(mgrVtbl >= base ? (mgrVtbl - base) : mgrVtbl),
++                         static_cast<unsigned long long>(mgrBf8),
++                         static_cast<unsigned long long>(msgSp.obj),
++                         static_cast<unsigned long long>(msgVtbl >= base ? (msgVtbl - base) : msgVtbl));
++                return false;
++            }
++        }
+ 
+-        // === 必须清零 ===
+-        memset(p2, 0, sizeof(UnknownBlock));
+-        memset(p3, 0, sizeof(UnknownBlock));
+-        memset(p4, 0, sizeof(UnknownBlock));
++        bool SendImageNativeSEH(uintptr_t base, const std::string* wxid,
++                                const std::wstring* wImgPath)
++        {
++            const char* stage = "init";
++            __try {
++                WeixinSharedPair msgSp{};
++                using CtorFn = void(__fastcall*)(WeixinSharedPair* out);
++                stage = "img_ctor";
++                reinterpret_cast<CtorFn>(base + offset::img_msg_sp_ctor)(&msgSp);
++                if (!msgSp.obj) {
++                    SetSendDiagReport("img_ctor_null", 0, 0, 0, 0, 0);
++                    return false;
++                }
+ 
+-        p2->vtable = a2;
+-        p2->self = (uint64_t)p2;
++                uint8_t* obj = reinterpret_cast<uint8_t*>(msgSp.obj);
++                *reinterpret_cast<uint32_t*>(obj + 0x9C) = 1;
++                *reinterpret_cast<uint32_t*>(obj + 0x118) = 3;
++                *reinterpret_cast<uint32_t*>(obj + 0x11C) = 0;
++                stage = "img_assign";
++                AssignWeixinStr(base, obj + 0xB0, *wxid);
++                AssignWeixinWStr(base, obj + 0x120, *wImgPath);
++
++                stage = "img_dispatch";
++                const bool ok = DispatchViaSendMgr(base, msgSp);
++                if (ok) stage = "img_release";
++                ReleaseWeixinShared(msgSp);
++                return ok;
++            } __except (EXCEPTION_EXECUTE_HANDLER) {
++                SetSendDiagReport(stage, 0, 0, 0, 0xDEAD, GetExceptionCode());
++                return false;
++            }
++        }
+ 
+-        p3->vtable = a3;
+-        p3->self = (uint64_t)p3;
++        bool SendTextNativeSEH(uintptr_t base, const std::string* wxidorgid,
++                               const std::string* msg, const std::string* atlist,
++                               const std::string* guid)
++        {
++            const char* stage = "init";
++            __try {
++                WeixinSharedPair msgSp{};
++                using CtorFn = void(__fastcall*)(WeixinSharedPair* out);
++                stage = "txt_ctor";
++                reinterpret_cast<CtorFn>(base + offset::text_msg_sp_ctor)(&msgSp);
++                if (!msgSp.obj) {
++                    SetSendDiagReport("txt_ctor_null", 0, 0, 0, 0, 0);
++                    return false;
++                }
+ 
+-        p4->vtable = a4;
+-        p4->self = (uint64_t)p4;
++                uint8_t* obj = reinterpret_cast<uint8_t*>(msgSp.obj);
++                *reinterpret_cast<uint32_t*>(obj + 0x9C) = 1;
++                *reinterpret_cast<uint32_t*>(obj + 0x118) = 1;
++                *reinterpret_cast<uint32_t*>(obj + 0x11C) = 0;
++                stage = "txt_assign";
++                AssignWeixinStr(base, obj + 0xB0, *wxidorgid);
++                AssignWeixinStr(base, obj + 0x688, *guid);
++                AssignWeixinStr(base, obj + 0x6E8, *msg);
++                if (atlist && !atlist->empty())
++                    AssignWeixinStr(base, obj + 0x708, *atlist);
++
++                stage = "txt_dispatch";
++                const bool ok = DispatchViaSendMgr(base, msgSp);
++                if (ok) stage = "txt_release";
++                ReleaseWeixinShared(msgSp);
++                return ok;
++            } __except (EXCEPTION_EXECUTE_HANDLER) {
++                SetSendDiagReport(stage, 0, 0, 0, 0xDEAD, GetExceptionCode());
++                return false;
++            }
++        }
++    }
+ 
+-        // === 核心：最后一个参数必须解引用 ===
+-        Build_Send_TextImg_Pars2(
+-            (uint64_t)a1,
+-            (uint64_t)p2,
+-            (uint64_t)p3,
+-            (uint64_t)p4,
+-            (uint64_t)buf,
+-            *(uint64_t*)param2_addr
+-        );
++    bool SendImage(const std::string& wxid, const std::string& imgPath)
++    {
++        if (wxid.empty() || imgPath.empty() || !GetModuleHandleA("Weixin.dll"))
++            return false;
++        const uint64_t filesize = 文件_取大小(imgPath);
++        if (filesize == 0)
++            return false;
++        std::wstring wImgPath;
++        if (!Utf8ToWideLocal(imgPath, wImgPath))
++            return false;
++        uintptr_t base = GetWeixinDllBase();
++        if (!base)
++            return false;
++        return SendImageNativeSEH(base, &wxid, &wImgPath);
+     }
+ 
+     bool SendText(const std::string& wxidorgid, const std::string& msg,
+@@ -514,33 +1005,10 @@ namespace WeixinSend
+         if (wxidorgid.empty() || msg.empty() || !GetModuleHandleA("Weixin.dll"))
+             return false;
+         uintptr_t base = GetWeixinDllBase();
+-
+-		//不同版本需要调整 msgBuf 大小，过小会导致发送失败，过大会浪费内存 
+-        uint64_t* msgBuf = HeapAlloc_mb<uint64_t>(0x768);
+-        if (!msgBuf) return false;
+-        BuildTextMessage(msgBuf, msg, wxidorgid, atlist);
+-
+-        uint64_t* data = HeapAlloc_mb<uint64_t>(0x20);
+-        if (!data) return false;
+-        data[0] = (uint64_t)(msgBuf + 2);
+-        data[1] = (uint64_t)(msgBuf);
+-        data[2] = 0;
+-
+-        uint64_t* arg1 = HeapAlloc_mb<uint64_t>(0x28);
+-        if (!arg1) return false;
+-        arg1[0] = base + offset::param1_vtable;
+-        arg1[1] = reinterpret_cast<uint64_t>(data);
+-        arg1[2] = (uint64_t)data + 0x10;
+-        arg1[3] = (uint64_t)data + 0x10;
+-        arg1[4] = 1;
+-
+-        uint64_t* arg2 = HeapAlloc_mb<uint64_t>(0xE8);
+-        if (!arg2) return false;
+-        BuildSendParam2_Text(arg2);
+-
+-        WeixinCall send_message = (WeixinCall)(base + offset::send_message);
+-        send_message((uint64_t)arg1, (uint64_t)arg2);
+-        return true;
++        if (!base)
++            return false;
++        const std::string guid = GenGuidString();
++        return SendTextNativeSEH(base, &wxidorgid, &msg, &atlist, &guid);
+     }
+ 
+ 
+@@ -981,7 +1449,7 @@ namespace WeixinSend
+     }
+     static __int64 __fastcall MyAppMsgGetInner(uint64_t self)
+     {
+-        return static_cast<__int64>(self + 240);
++        return static_cast<__int64>(self + 0xA8);
+     }
+     static __int64 __fastcall MyAppMsgDummy(uint64_t, __int64, __int64, __int64)
+     {
+@@ -1049,7 +1517,7 @@ namespace WeixinSend
+     }
+ 
+     static void*        g_appmsgVtable[6]  = {};
+-    static void*        g_appmsgVtable2[4] = {};
++    static void*        g_appmsgVtable2[6] = {};
+     static volatile LONG g_appmsgVtableState = 0;
+     static void AppMsgEnsureVtable()
+     {
+@@ -1064,6 +1532,8 @@ namespace WeixinSend
+             g_appmsgVtable2[1] = reinterpret_cast<void*>(&MyAppMsgDummy);
+             g_appmsgVtable2[2] = reinterpret_cast<void*>(&MyAppMsgDummy);
+             g_appmsgVtable2[3] = reinterpret_cast<void*>(&MyAppMsgDummy);
++            g_appmsgVtable2[4] = reinterpret_cast<void*>(&MyAppMsgDummy);
++            g_appmsgVtable2[5] = reinterpret_cast<void*>(&MyAppMsgDummy);
+             InterlockedExchange(&g_appmsgVtableState, 2);
+         }
+         while (g_appmsgVtableState != 2)
+@@ -1091,7 +1561,7 @@ namespace WeixinSend
+             return false;
+ 
+         void* task_info = ::HeapAlloc(::GetProcessHeap(), HEAP_ZERO_MEMORY, 0x40);
+-        void* task      = ::HeapAlloc(::GetProcessHeap(), HEAP_ZERO_MEMORY, 0x200);
++        void* task      = ::HeapAlloc(::GetProcessHeap(), HEAP_ZERO_MEMORY, 0x300);
+         void* cbHolder  = ::HeapAlloc(::GetProcessHeap(), HEAP_ZERO_MEMORY, 0x08);
+         if (!task_info || !task || !cbHolder) {
+             CloseHandle(evt);
+@@ -1120,7 +1590,7 @@ namespace WeixinSend
+             // serialize/destruct ever runs on our leaked task.
+             *reinterpret_cast<uint64_t*>(task) = reinterpret_cast<uint64_t>(&g_appmsgVtable[0]);
+             *reinterpret_cast<uint64_t*>(cbHolder) = reinterpret_cast<uint64_t>(&g_appmsgVtable2[0]);
+-            *reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(task) + 208) =
++            *reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(task) + 0x98) =
+                 reinterpret_cast<uint64_t>(cbHolder);
+ 
+             AppMsgRegister(reinterpret_cast<uint64_t>(task), reqData, reqSize, evt);
+@@ -1288,13 +1758,13 @@ namespace WeixinSend
+ 
+ 
+     namespace FileTransfer {
+-        constexpr uintptr_t kCdnMgrDlStart = 0xd84930;
+-        constexpr uintptr_t kCdnMgrUlStart = 0xd84530;
+-        constexpr uintptr_t kCdnUlCbCall = 0x21ad710;
+-        constexpr uintptr_t kStartUpload = 0x21ab410;
+-        constexpr uintptr_t kDestructUpload = 0x98b250;
+-        constexpr uintptr_t kGrowString = 0x54470;
+-        constexpr uintptr_t kCallbackVtable = 0x865bc38;
++        constexpr uintptr_t kCdnMgrDlStart = 0xda5770;
++        constexpr uintptr_t kCdnMgrUlStart = 0xda5370;
++        constexpr uintptr_t kCdnUlCbCall = 0x68febb0;
++        constexpr uintptr_t kStartUpload = 0x24174a0;
++        constexpr uintptr_t kDestructUpload = 0x15f1c30;
++        constexpr uintptr_t kGrowString = 0x9320;
++        constexpr uintptr_t kCallbackVtable = 0x9896078;
+         constexpr size_t kUploadRequestBytes = 0x3f0;
+ 
+         using CdnMgrStartFn = int(__fastcall*)(void*, void*);
+@@ -1355,7 +1825,7 @@ namespace WeixinSend
+                 if (!resultPtr || !outCode || !outBytes) return false;
+                 const auto p = static_cast<const unsigned char*>(resultPtr);
+                 *outCode = *reinterpret_cast<const int32_t*>(p + 0x10);
+-                *outBytes = *reinterpret_cast<const uint64_t*>(p + 0x150);
++                *outBytes = *reinterpret_cast<const uint64_t*>(p + 0x158);
+                 return true;
+             } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+         }
+@@ -1397,7 +1867,7 @@ namespace WeixinSend
+                     UploadDone done;
+                     if (TryReadUploadResultScalars(resultPtr, &done.code, &done.bytes) && done.code == 0) {
+                         const auto p = static_cast<const unsigned char*>(resultPtr);
+-                        constexpr size_t kOffsets[] = {0x70, 0x90, 0x48, 0xb0, 0xd0, 0xf0, 0x130};
++                        constexpr size_t kOffsets[] = {0x78, 0x98, 0x58, 0xb8, 0xd8, 0xf8, 0x138};
+                         for (size_t off : kOffsets) {
+                             const std::string s = ReadStrBounded(p + off, 4096);
+                             if (s.empty()) continue;
+@@ -1551,7 +2021,7 @@ namespace WeixinSend
+ 
+         const unsigned char pMgr[]{0x55, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81};
+         const unsigned char pCb[]{0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41};
+-        const unsigned char pDtor[]{0x41, 0x56, 0x56, 0x57, 0x53};
++        const unsigned char pDtor[]{0x56, 0x57, 0x53, 0x48, 0x83};
+         if (std::memcmp(reinterpret_cast<void*>(base + FileTransfer::kCdnMgrDlStart), pMgr, sizeof(pMgr)) ||
+             std::memcmp(reinterpret_cast<void*>(base + FileTransfer::kCdnMgrUlStart), pMgr, sizeof(pMgr)) ||
+             std::memcmp(reinterpret_cast<void*>(base + FileTransfer::kCdnUlCbCall), pCb, sizeof(pCb)) ||

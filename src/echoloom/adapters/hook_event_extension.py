@@ -1,15 +1,15 @@
-"""Receive-only additions for the pinned 4.1.10.27 Hook, behind its callback contract."""
+"""Receive-only additions for pinned WeChat Hooks, behind its callback contract."""
 from __future__ import annotations
 
 import json
 
 from ..contacts import is_contact_id, is_room_id
 
-DLL_SHA = "f487e4f56930456a25fb0d7b058c77e2dcd364e268d49bdfff4dc0e3be26ba36"
+DLL_SHA_42111 = "e1d01a986b4f23288847b684e9fceb3e1bda873231ae856bb365db5d0bd02bd5"
+DLL_SHA_411027 = "f487e4f56930456a25fb0d7b058c77e2dcd364e268d49bdfff4dc0e3be26ba36"
+DLL_SHA = DLL_SHA_42111
 
-# Offsets and caller restrictions are tied to DLL_SHA. No native function calls,
-# replacements or return-value changes: copy bounded data during natural receipt.
-PROBE = r'''
+_PROBE_TEMPLATE = r'''
 const wx = Process.getModuleByName('Weixin.dll');
 function nativeString(p) {
     try {
@@ -22,19 +22,19 @@ function field(p, offset, bit) {
     try {
         if (!(p.add(0x6c).readU32() & bit)) return '';
         const a = p.add(offset).readPointer();
-        if (!a.readPointer().equals(wx.base.add(0x82643a8))) return '';
+        if (!a.readPointer().equals(wx.base.add(__ARENA_STR_VT__))) return '';
         return nativeString(a.add(8).readPointer());
     } catch (_) { return ''; }
 }
 function addMsg(p) {
-    if (!p.readPointer().equals(wx.base.add(0x83df408))) return null;
+    if (!p.readPointer().equals(wx.base.add(__ADDMSG_VT__))) return null;
     const bits = p.add(0x6c).readU32();
     if ((bits & 0x1e) !== 0x1e) return null;
     return {from: field(p, 8, 2), to: field(p, 0x18, 4), body: field(p, 0x20, 0x10),
         type: p.add(0x14).readU32(),
         source_id: (bits & 0x400) ? p.add(0x50).readU64().toString() : '0'};
 }
-Interceptor.attach(wx.base.add(0x16d5180), {onEnter(args) {
+Interceptor.attach(wx.base.add(__SYNC_BATCH__), {onEnter(args) {
     try {
         const begin = args[1].readPointer(), end = args[1].add(8).readPointer();
         const bytes = end.sub(begin).toInt32();
@@ -49,7 +49,7 @@ Interceptor.attach(wx.base.add(0x16d5180), {onEnter(args) {
     } catch (_) { send({event: 'read_error'}); }
 }});
 const receivingPat = new Map();
-Interceptor.attach(wx.base.add(0x3565370), {
+Interceptor.attach(wx.base.add(__PAT_OUTER__), {
     onEnter(args) {
         this.thread = this.threadId;
         try {
@@ -60,11 +60,11 @@ Interceptor.attach(wx.base.add(0x3565370), {
     },
     onLeave() { receivingPat.delete(this.thread); }
 });
-Interceptor.attach(wx.base.add(0x23924a0), {
+Interceptor.attach(wx.base.add(__PAT_PARSER__), {
     onEnter(args) {
         // The same parser also runs while displaying old messages. Only the
         // verified incoming notification handler may create an inbound event.
-        this.accept = this.returnAddress.equals(wx.base.add(0x3563f39)) && receivingPat.has(this.threadId);
+        this.accept = this.returnAddress.equals(wx.base.add(__PAT_RETURN__)) && receivingPat.has(this.threadId);
         this.p = args[0]; this.thread = this.threadId;
     },
     onLeave() {
@@ -77,6 +77,35 @@ Interceptor.attach(wx.base.add(0x23924a0), {
 });
 send({event: 'ready'});
 '''
+
+
+def _build_probe(cfg: dict[str, str]) -> str:
+    script = _PROBE_TEMPLATE
+    for key, value in cfg.items():
+        script = script.replace(key, value)
+    return script
+
+
+SUPPORTED_PROBES = {
+    DLL_SHA_42111: _build_probe({
+        "__ARENA_STR_VT__": "0x91ca478",
+        "__ADDMSG_VT__": "0x9301248",
+        "__SYNC_BATCH__": "0x172ff10",
+        "__PAT_OUTER__": "0xad3a90",
+        "__PAT_PARSER__": "0x2443d40",
+        "__PAT_RETURN__": "0xad3668",
+    }),
+    DLL_SHA_411027: _build_probe({
+        "__ARENA_STR_VT__": "0x82643a8",
+        "__ADDMSG_VT__": "0x83df408",
+        "__SYNC_BATCH__": "0x16d5180",
+        "__PAT_OUTER__": "0x3565370",
+        "__PAT_PARSER__": "0x23924a0",
+        "__PAT_RETURN__": "0x3563f39",
+    }),
+}
+
+PROBE = SUPPORTED_PROBES[DLL_SHA_42111]
 
 
 def event_envelope(event: object, account: str, tick: int) -> dict | None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -257,8 +258,11 @@ def create_trace_dashboard(
 
     @app.get("/api/overview")
     async def overview():
-        records = load_records(trace_dir)
-        conversations = _conversations(records)
+        def _load_summary():
+            loaded = load_records(trace_dir)
+            return loaded, _conversations(loaded), tool_inventory(loaded)
+
+        records, conversations, tools = await asyncio.to_thread(_load_summary)
         cfg = local_config.load_local_runtime_config(ROOT)
         default_status_url = f"http://{cfg.server.ingress_host}:{cfg.server.ingress_port}/status"
         status_url = os.environ.get("ECHOLOOM_STATUS_URL", default_status_url)
@@ -291,7 +295,7 @@ def create_trace_dashboard(
             )
         return {"brand_name": brand_name,
                 "conversations": conversations, "names": names, "short_refs": short_refs,
-                "tools": tool_inventory(records),
+                "tools": tools,
                 "pilot": {key: status.get(key) for key in (
                     "mode", "trusted_gateway", "paused", "queue", "in_flight", "inbox_failures",
                     "tool_control_version"

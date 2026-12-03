@@ -26,6 +26,11 @@ MD5 = re.compile(r"[0-9a-fA-F]{32}")
 HEX32 = re.compile(r"[0-9a-fA-F]{32}")
 _CDN_ATTACH_ID = re.compile(r"^@cdn_([0-9a-fA-F]{40,4096})_([0-9a-fA-F]{32})_\d+$")
 SUPPORTED_WEIXIN_DLL_SHA256 = "f487e4f56930456a25fb0d7b058c77e2dcd364e268d49bdfff4dc0e3be26ba36"
+SUPPORTED_WEIXIN_DLL_SHA256_42111 = "e1d01a986b4f23288847b684e9fceb3e1bda873231ae856bb365db5d0bd02bd5"
+SUPPORTED_WEIXIN_DLL_ADAPTERS = {
+    SUPPORTED_WEIXIN_DLL_SHA256: ".runtime/native-image-download/wx_image_download_411027.dll",
+    SUPPORTED_WEIXIN_DLL_SHA256_42111: ".runtime/native-image-download/wx_image_download_42111.dll",
+}
 
 
 def _validate_loopback_http_url(url: str, label: str) -> tuple[str, int]:
@@ -118,9 +123,16 @@ def _weixin_dll_for_pid(pid: int) -> Path | None:
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
     invalid_handle = ctypes.c_void_p(-1).value
-    snap = kernel32.CreateToolhelp32Snapshot(th32cs_snapmodule | th32cs_snapmodule32, pid)
-    if not snap or snap == invalid_handle:
-        return None
+    error_partial_copy = 299
+    snap = None
+    for attempt in range(5):
+        ctypes.set_last_error(0)
+        snap = kernel32.CreateToolhelp32Snapshot(th32cs_snapmodule | th32cs_snapmodule32, pid)
+        if snap and snap != invalid_handle:
+            break
+        if ctypes.get_last_error() != error_partial_copy or attempt == 4:
+            return None
+        time.sleep(0.05)
     try:
         entry = _ModuleEntry32W()
         entry.dwSize = ctypes.sizeof(_ModuleEntry32W)
@@ -199,10 +211,28 @@ def _default_launch_native_service(
         )
         return False
 
-    contact_path = str(status.get("SqliteContactDbPath", "")).replace("\\", "/")
-    if status.get("IsLogin") != 1 or not any(
-        part == account_id or part.startswith(account_id + "_")
-        for part in contact_path.split("/")
+    def _path_matches_account(raw_path: object) -> bool:
+        norm = str(raw_path or "").replace("\\", "/")
+        return any(
+            part == account_id or part.startswith(account_id + "_")
+            for part in norm.split("/")
+        )
+
+    def _profile_matches_account() -> bool:
+        try:
+            with httpx.Client(timeout=2.0, trust_env=False, follow_redirects=False) as client:
+                profile = client.post(hook_origin + "/GetSelfProfile", json={}).json()
+        except (OSError, httpx.HTTPError, ValueError):
+            return False
+        if not isinstance(profile, dict):
+            return False
+        live_id = str(profile.get("wxid") or profile.get("profile_account_id") or "").strip()
+        return live_id == account_id
+
+    if status.get("IsLogin") != 1 or not (
+        _path_matches_account(status.get("SqliteContactDbPath"))
+        or _path_matches_account(status.get("SqliteLastDbPath"))
+        or _profile_matches_account()
     ):
         logger.warning(
             "event=native_image_download_autostart_skipped reason=account_not_logged_in",
@@ -220,16 +250,15 @@ def _default_launch_native_service(
         dll_sha = hashlib.sha256(dll_path.read_bytes()).hexdigest()
     except OSError:
         return False
-    if dll_sha != SUPPORTED_WEIXIN_DLL_SHA256:
+    adapter_rel = SUPPORTED_WEIXIN_DLL_ADAPTERS.get(dll_sha)
+    if not adapter_rel:
         logger.warning(
             "event=native_image_download_autostart_skipped reason=unsupported_weixin_dll_sha",
         )
         return False
 
     script_path = (workspace / "scripts" / "run-native-image-download.py").resolve()
-    adapter_dll = (
-        workspace / ".runtime" / "native-image-download" / "wx_image_download_411027.dll"
-    ).resolve()
+    adapter_dll = (workspace / adapter_rel).resolve()
     if not script_path.is_file() or not adapter_dll.is_file():
         logger.warning(
             "event=native_image_download_autostart_skipped reason=extension_files_missing",
